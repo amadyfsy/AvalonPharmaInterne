@@ -217,12 +217,24 @@ def detail(id):
         .all()
     )
     solde_impaye = _q2(sum(Decimal(f.reste_a_payer or 0) for f in factures_impayees))
+    releves = []
+    try:
+        from ...models.releve_client import ReleveClientLigne
+
+        releves = (
+            ReleveClientLigne.query.filter_by(client_id=client.id)
+            .order_by(ReleveClientLigne.date_piece.asc(), ReleveClientLigne.id.asc())
+            .all()
+        )
+    except Exception:
+        releves = []
     return render_template(
         'clients/detail.html',
         client=client,
         factures=factures,
         factures_impayees=factures_impayees,
         solde_impaye=solde_impaye,
+        releves=releves,
         today=date.today(),
     )
 

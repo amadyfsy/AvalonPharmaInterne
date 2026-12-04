@@ -3,6 +3,7 @@ from .employe import Employe, Conge, Paie
 from .fournisseur import Fournisseur
 from .client import Client
 from .paiement_client import PaiementClient
+from .releve_client import ReleveClientLigne
 from .produit import CategorieProduit, Produit, Lot, ProduitPhoto
 from .stock import Stock, MouvementStock
 from .facture import Facture, LigneFacture
@@ -23,6 +24,7 @@ __all__ = [
     'Fournisseur',
     'Client',
     'PaiementClient',
+    'ReleveClientLigne',
     'CategorieProduit', 'Produit', 'Lot', 'ProduitPhoto',
     'Stock', 'MouvementStock',
     'Facture', 'LigneFacture',

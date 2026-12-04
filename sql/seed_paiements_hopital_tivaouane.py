@@ -1,27 +1,18 @@
 #!/usr/bin/env python3
-"""Importe les règlements Hôpital Abdou Aziz Sy (Tivaouane) → Avalon Pharma.
+"""Relevé complet Hôpital Abdou Aziz Sy (Tivaouane) — rien n’est ignoré.
 
-Source : relevé débits / mouvements 2025 → 16/09/2026.
+Chaque ligne du relevé (2025 → 16/09/2026) est enregistrée dans
+`releves_clients_lignes`, avec un traitement explicite :
 
-Règles d’interprétation :
-  - Inclus : virements / paiements listés + RAN (reports) une seule fois.
-  - Exclu  : 23/12/2025 pièce 47 (6 043 000 F) → facturation, pas un règlement.
-  - Exclu  : 13/08/2026 pièce 33 (4 333 400 F) → total année 2026, pas un règlement.
-  - Exclu  : RAN 2026 (240 000) et pièce 39 du 01/01/2026 (445 000) → déjà
-    comptés en 2025 (virement 13/02 et 07/03) ; éviter double encaissement Avalon.
+  applique  → encaissement Avalon (PaiementClient), répartition FIFO
+  lie       → report / doublon de pièce déjà encaissée (pas de 2e débit)
+  controle  → total de période ou facturation (pas un encaissement)
 
-Totaux script (encaissements Avalon) :
-  2025 : 5 512 000 F (RAN 1 315 000 + 4 197 000)
-  2026 : 3 648 400 F (sans RAN/doublons)
-  Cumul : 9 160 400 F
-  (Le relevé annonce 9 109 400 F — écart 51 000 F signalé en fin de run.)
+Ainsi l’historique hopital est exhaustif, sans fausser le solde Avalon.
 
-Répartition : FIFO sur factures ouvertes (émise / partielle), comme l’encaissement UI.
-Idempotent via références stables `TIV-YYYYMMDD-PIECE`.
+Usage — PythonAnywhere (DMS07) :
 
-Usage — console Bash PythonAnywhere (DMS07) :
-
-  cd ~/AvalonPharmaInterne
+  cd ~/AvalonPharmaInterne && git pull
   unset DATABASE_URL MYSQL_USER MYSQL_PASSWORD MYSQL_HOST MYSQL_DATABASE
   ~/.virtualenvs/avalon-interne/bin/python sql/seed_paiements_hopital_tivaouane.py
   ~/.virtualenvs/avalon-interne/bin/python sql/seed_paiements_hopital_tivaouane.py --apply
@@ -40,39 +31,221 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Totaux du relevé (pour contrôle)
+SOURCE = "hopital-tivaouane-2025-2026"
 RELEVE_TOTAL_2025 = Decimal("4776000")
 RELEVE_TOTAL_2026 = Decimal("4333400")
 RELEVE_CUMUL = Decimal("9109400")
-RELEVE_SOLDE_DU_2026_09_16 = Decimal("7734200")
+RELEVE_SOLDE_DU = Decimal("7734200")
 
-# (date, pièce, libellé, montant, inclus?)
-# pièce = identifiant stable (RAN / n° pièce hopital)
-PAIEMENTS = [
-    # --- 2025 ---
-    (date(2025, 1, 1), "RAN", "Report règlements antérieurs non lettrés", Decimal("1315000"), True),
-    (date(2025, 2, 13), "18", "Virement Avalon Pharma", Decimal("240000"), True),
-    (date(2025, 3, 7), "39", "Virement Avalon Pharma", Decimal("445000"), True),
-    (date(2025, 6, 4), "8", "Virement Avalon Pharma", Decimal("596000"), True),
-    (date(2025, 6, 24), "74", "Virement Avalon Pharma", Decimal("500000"), True),
-    (date(2025, 9, 26), "68", "Paiement / Médicaments et produits", Decimal("356000"), True),
-    (date(2025, 10, 7), "6", "Virement Avalon Pharma", Decimal("175000"), True),
-    (date(2025, 11, 19), "31", "Paiement médicaments", Decimal("300000"), True),
-    (date(2025, 11, 24), "42", "Achats et produits", Decimal("1175000"), True),
-    (date(2025, 11, 28), "28", "Achat / Paiement médicaments", Decimal("410000"), True),
-    # Exclu : facturation globale, pas un débit de règlement
-    (date(2025, 12, 23), "47", "Achat / Paiement (facturation — EXCLU)", Decimal("6043000"), False),
-    # --- 2026 ---
-    # Exclu : doublon du virement 13/02/2025
-    (date(2026, 1, 1), "RAN", "Report opérations antérieures (doublon 2025 — EXCLU)", Decimal("240000"), False),
-    (date(2026, 1, 1), "38", "Vrt Avalon Pharma", Decimal("490000"), True),
-    # Exclu : doublon du virement 07/03/2025 pièce 39
-    (date(2026, 1, 1), "39", "Virement Avalon Pharma (doublon 2025 — EXCLU)", Decimal("445000"), False),
-    (date(2026, 1, 1), "44", "Virement Avalon Pharma", Decimal("825000"), True),
-    (date(2026, 6, 30), "58", "Vrt Avalon Pharma", Decimal("1347000"), True),
-    (date(2026, 7, 8), "18", "Virement Avalon Pharma", Decimal("986400"), True),
-    # Exclu : ligne = total 2026, pas un règlement unitaire
-    (date(2026, 8, 13), "33", "Paiement produit service (TOTAL 2026 — EXCLU)", Decimal("4333400"), False),
+# Toutes les lignes du relevé — aucune omise.
+# traitement: applique | lie | controle
+# lie_code: code_ligne de la pièce d’origine si report/doublon
+LIGNES = [
+    # ——— 2025 ———
+    {
+        "date": date(2025, 1, 1),
+        "piece": "RAN",
+        "libelle": "Report des règlements antérieurs non lettrés",
+        "montant": Decimal("1315000"),
+        "nature": "ran",
+        "traitement": "applique",
+        "motif": "RAN 2025 : ouverture de compte Avalon (règlements 2024 non encore saisis).",
+    },
+    {
+        "date": date(2025, 2, 13),
+        "piece": "18",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("240000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 18.",
+    },
+    {
+        "date": date(2025, 3, 7),
+        "piece": "39",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("445000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 39.",
+    },
+    {
+        "date": date(2025, 6, 4),
+        "piece": "8",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("596000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 8.",
+    },
+    {
+        "date": date(2025, 6, 24),
+        "piece": "74",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("500000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 74.",
+    },
+    {
+        "date": date(2025, 9, 26),
+        "piece": "68",
+        "libelle": "Paiement / Médicaments et produits",
+        "montant": Decimal("356000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Paiement hopital — pièce 68.",
+    },
+    {
+        "date": date(2025, 10, 7),
+        "piece": "6",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("175000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 6.",
+    },
+    {
+        "date": date(2025, 11, 19),
+        "piece": "31",
+        "libelle": "Paiement médicaments",
+        "montant": Decimal("300000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Paiement hopital — pièce 31.",
+    },
+    {
+        "date": date(2025, 11, 24),
+        "piece": "42",
+        "libelle": "Achats et produits",
+        "montant": Decimal("1175000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Paiement hopital — pièce 42.",
+    },
+    {
+        "date": date(2025, 11, 28),
+        "piece": "28",
+        "libelle": "Achat / Paiement médicaments",
+        "montant": Decimal("410000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Paiement hopital — pièce 28.",
+    },
+    {
+        "date": date(2025, 12, 23),
+        "piece": "47",
+        "libelle": "Achat / Paiement (mouvement global / facturation)",
+        "montant": Decimal("6043000"),
+        "nature": "facturation",
+        "traitement": "controle",
+        "motif": (
+            "Crédit hopital (factures d’achats), pas un débit de règlement. "
+            "Conservé pour contrôle vs CA Avalon — ne doit pas réduire la créance."
+        ),
+    },
+    {
+        "date": date(2025, 12, 31),
+        "piece": "TOTAL2025",
+        "libelle": "Cumul des règlements (Débits) 2025 — annoncé",
+        "montant": RELEVE_TOTAL_2025,
+        "nature": "total",
+        "traitement": "controle",
+        "motif": "Total annoncé par l’hopital pour 2025 (contrôle d’équilibre).",
+    },
+    # ——— 2026 ———
+    {
+        "date": date(2026, 1, 1),
+        "piece": "RAN",
+        "libelle": "Report des règlements / opérations antérieures",
+        "montant": Decimal("240000"),
+        "nature": "ran",
+        "traitement": "lie",
+        "lie_code": "TIV-20250213-18",
+        "motif": (
+            "RAN 2026 = report du virement 13/02/2025 pièce 18 (240 000 F). "
+            "Déjà encaissé en 2025 — lié, pas re-débité."
+        ),
+    },
+    {
+        "date": date(2026, 1, 1),
+        "piece": "38",
+        "libelle": "Vrt Avalon Pharma",
+        "montant": Decimal("490000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 38.",
+    },
+    {
+        "date": date(2026, 1, 1),
+        "piece": "39",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("445000"),
+        "nature": "paiement",
+        "traitement": "lie",
+        "lie_code": "TIV-20250307-39",
+        "motif": (
+            "Même pièce 39 / 445 000 F déjà encaissée le 07/03/2025. "
+            "Report hopital 2026 — lié, pas re-débité."
+        ),
+    },
+    {
+        "date": date(2026, 1, 1),
+        "piece": "44",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("825000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 44.",
+    },
+    {
+        "date": date(2026, 6, 30),
+        "piece": "58",
+        "libelle": "Vrt Avalon Pharma",
+        "montant": Decimal("1347000"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 58.",
+    },
+    {
+        "date": date(2026, 7, 8),
+        "piece": "18",
+        "libelle": "Virement Avalon Pharma",
+        "montant": Decimal("986400"),
+        "nature": "paiement",
+        "traitement": "applique",
+        "motif": "Virement hopital — pièce 18 (2026).",
+    },
+    {
+        "date": date(2026, 8, 13),
+        "piece": "33",
+        "libelle": "Paiement produit service (cumul période)",
+        "montant": Decimal("4333400"),
+        "nature": "total",
+        "traitement": "controle",
+        "motif": (
+            "Égal au cumul des règlements 2026 (RAN inclus côté hopital). "
+            "Ligne de total / synthèse — pas un 2e encaissement."
+        ),
+    },
+    {
+        "date": date(2026, 9, 16),
+        "piece": "TOTAL2026",
+        "libelle": "Cumul des règlements (Débits) 2026 — annoncé",
+        "montant": RELEVE_TOTAL_2026,
+        "nature": "total",
+        "traitement": "controle",
+        "motif": "Total annoncé par l’hopital pour 2026 jusqu’au 16/09.",
+    },
+    {
+        "date": date(2026, 9, 16),
+        "piece": "CUMUL",
+        "libelle": "Cumul des paiements 2025+2026 — annoncé",
+        "montant": RELEVE_CUMUL,
+        "nature": "total",
+        "traitement": "controle",
+        "motif": "9 109 400 F annoncés ; solde restant dû annoncé 7 734 200 F.",
+    },
 ]
 
 
@@ -86,7 +259,7 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def ref_paiement(d: date, piece: str) -> str:
+def code_ligne(d: date, piece: str) -> str:
     piece_s = re.sub(r"[^A-Za-z0-9]+", "", str(piece)).upper() or "X"
     return f"TIV-{d.strftime('%Y%m%d')}-{piece_s}"
 
@@ -97,7 +270,6 @@ def find_client(Client):
         "hopital mame abdou aziz sy dabakh de tivaouane",
         "hopital abdou aziz sy de tivaouane",
         "hopital abdou aziz sy",
-        "mame abdou aziz sy dabakh",
     }
     for c in Client.query.all():
         rs = _norm(c.raison_sociale or "")
@@ -110,8 +282,13 @@ def find_client(Client):
     return None
 
 
+def ensure_releve_table(db) -> None:
+    from app.models.releve_client import ReleveClientLigne
+
+    ReleveClientLigne.__table__.create(bind=db.engine, checkfirst=True)
+
+
 def allocate_fifo(factures, montant: Decimal):
-    """Retourne [(facture, part)] et le reliquat non affecté."""
     restant = money(montant)
     out = []
     for f in factures:
@@ -123,14 +300,13 @@ def allocate_fifo(factures, montant: Decimal):
         part = min(reste, restant)
         out.append((f, part))
         restant = money(restant - part)
-        # MAJ locale pour enchaîner plusieurs paiements dans le même run
         f.reste_a_payer = money(reste - part)
     return out, restant
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed paiements Hôpital Tivaouane")
-    parser.add_argument("--apply", action="store_true", help="Écrire en base (sinon dry-run)")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     dry = not args.apply
 
@@ -143,75 +319,38 @@ def main() -> int:
     from app.models.client import Client
     from app.models.facture import Facture
     from app.models.paiement_client import PaiementClient
+    from app.models.releve_client import ReleveClientLigne
     from app.models.user import User
 
     app = create_app()
     with app.app_context():
+        ensure_releve_table(db)
         client = find_client(Client)
         if not client:
             print("ERREUR: client Hôpital Tivaouane introuvable.")
             return 1
-
         user = User.query.order_by(User.id.asc()).first()
         if not user:
-            print("ERREUR: aucun utilisateur pour created_by.")
+            print("ERREUR: aucun utilisateur.")
             return 1
 
         print(f"Client #{client.id} — {client.raison_sociale}")
         print(f"Mode: {'APPLY' if args.apply else 'DRY-RUN'}")
-        print(f"User created_by=#{user.id}")
+        print(f"Lignes relevé : {len(LIGNES)} (toutes conservées)")
         print()
 
-        inclus = [p for p in PAIEMENTS if p[4]]
-        exclus = [p for p in PAIEMENTS if not p[4]]
-
-        total_inclus = money(sum(p[3] for p in inclus))
-        total_2025 = money(sum(p[3] for p in inclus if p[0].year == 2025))
-        total_2026 = money(sum(p[3] for p in inclus if p[0].year == 2026))
-
-        print("=== Lignes EXCLUES (non importées) ===")
-        for d, piece, lib, mt, _ in exclus:
-            print(f"  - {d.isoformat()} pièce {piece}: {mt:,.0f} F — {lib}")
-        print()
-        print("=== Lignes À IMPORTER ===")
-        for d, piece, lib, mt, _ in inclus:
-            print(f"  + {d.isoformat()} pièce {piece}: {mt:,.0f} F — {lib}")
-        print()
-        print(f"Total 2025 importé : {total_2025:,.0f} F  (relevé annonce {RELEVE_TOTAL_2025:,.0f})")
-        print(f"Total 2026 importé : {total_2026:,.0f} F  (relevé annonce {RELEVE_TOTAL_2026:,.0f})")
-        print(f"Cumul importé      : {total_inclus:,.0f} F  (relevé annonce {RELEVE_CUMUL:,.0f})")
-        ecart_cumul = money(total_inclus - RELEVE_CUMUL)
-        if ecart_cumul:
-            print(f"Écart vs cumul relevé : {ecart_cumul:,.0f} F")
-        print()
-
-        # Snapshot factures avant
+        # Préparer factures
         factures = (
             Facture.query.filter(
                 Facture.client_id == client.id,
-                Facture.statut != "annulee",
-                Facture.statut != "brouillon",
+                Facture.statut.notin_(["annulee", "brouillon"]),
             )
             .order_by(Facture.date_emission.asc(), Facture.id.asc())
             .all()
         )
-        ca = money(sum(Decimal(f.total_ttc or 0) for f in factures))
-        deja_paye = money(
-            sum(
-                Decimal(p.montant or 0)
-                for p in PaiementClient.query.filter_by(client_id=client.id).all()
-            )
-        )
-        reste_avant = money(sum(Decimal(f.reste_a_payer or 0) for f in factures))
-        print(f"Factures actives : {len(factures)}")
-        print(f"CA TTC (hors annulées/brouillons) : {ca:,.0f} F")
-        print(f"Déjà encaissé en base             : {deja_paye:,.0f} F")
-        print(f"Reste à payer avant               : {reste_avant:,.0f} F")
-        print()
-
-        # Working copy of open invoices (refresh reste from DB via recalcul)
         for f in factures:
             recalculer_facture_apres_paiements(f)
+
         ouvertes = [
             f
             for f in factures
@@ -219,62 +358,130 @@ def main() -> int:
         ]
         ouvertes.sort(key=lambda f: (f.date_emission or date.min, f.id or 0))
 
-        created = 0
-        skipped = 0
-        partial_orphan = Decimal("0.00")
-        details_new = []
+        ca = money(sum(Decimal(f.total_ttc or 0) for f in factures))
+        print(f"Factures actives : {len(factures)} | CA TTC : {ca:,.0f} F")
+        print(
+            f"Reste ouvert avant : "
+            f"{money(sum(Decimal(f.reste_a_payer or 0) for f in ouvertes)):,.0f} F"
+        )
+        print()
 
-        for d, piece, lib, mt, _ in inclus:
-            ref = ref_paiement(d, piece)
-            exist = PaiementClient.query.filter_by(reference=ref).first()
-            if exist:
-                print(f"  = skip {ref} (déjà présent, {exist.montant} F)")
-                skipped += 1
+        total_applique = Decimal("0.00")
+        total_lie = Decimal("0.00")
+        total_controle = Decimal("0.00")
+        nb_pay_rows = 0
+        orphan = Decimal("0.00")
+        refs_appliquees: dict[str, str] = {}  # code_ligne -> paiement_reference
+
+        print("=== Traitement de chaque ligne (aucune ignorée) ===")
+        for raw in LIGNES:
+            d = raw["date"]
+            piece = raw["piece"]
+            code = code_ligne(d, piece)
+            mt = money(raw["montant"])
+            traitement = raw["traitement"]
+            nature = raw["nature"]
+            libelle = raw["libelle"]
+            motif = raw.get("motif") or ""
+            lie_code = raw.get("lie_code")
+
+            # Upsert archive relevé
+            row = ReleveClientLigne.query.filter_by(code_ligne=code).first()
+            if row is None:
+                row = ReleveClientLigne(
+                    client_id=client.id,
+                    source=SOURCE,
+                    date_piece=d,
+                    piece=str(piece),
+                    libelle=libelle,
+                    montant=mt,
+                    nature=nature,
+                    traitement=traitement,
+                    motif=motif,
+                    code_ligne=code,
+                    lie_code_ligne=lie_code,
+                )
+                if not dry:
+                    db.session.add(row)
+                action_arch = "archive+"
+            else:
+                row.libelle = libelle
+                row.montant = mt
+                row.nature = nature
+                row.traitement = traitement
+                row.motif = motif
+                row.lie_code_ligne = lie_code
+                action_arch = "archive="
+
+            pay_ref = code  # même code pour traçabilité paiement ↔ relevé
+
+            if traitement == "controle":
+                total_controle = money(total_controle + mt)
+                print(f"  [controle] {code} {mt:,.0f} F — {libelle}")
+                print(f"             {motif}")
                 continue
 
-            allocations, reliquat = allocate_fifo(ouvertes, money(mt))
+            if traitement == "lie":
+                total_lie = money(total_lie + mt)
+                # Pointer vers la référence d’encaissement d’origine
+                origin_ref = lie_code or ""
+                if not dry:
+                    row.paiement_reference = origin_ref
+                print(f"  [lie]      {code} {mt:,.0f} F → {origin_ref}")
+                print(f"             {motif}")
+                continue
+
+            # traitement == applique
+            total_applique = money(total_applique + mt)
+            existing = PaiementClient.query.filter_by(reference=pay_ref).first()
+            if existing:
+                if not dry:
+                    row.paiement_reference = pay_ref
+                refs_appliquees[code] = pay_ref
+                print(f"  [applique] {code} {mt:,.0f} F — déjà en base, skip écriture")
+                continue
+
+            allocations, reliquat = allocate_fifo(ouvertes, mt)
             if not allocations:
-                print(f"  ! {ref} {mt:,.0f} F — aucune facture ouverte pour affectation")
-                partial_orphan = money(partial_orphan + mt)
+                print(f"  [applique] {code} {mt:,.0f} F — AUCUNE facture ouverte !")
+                orphan = money(orphan + mt)
                 continue
             if reliquat > 0:
-                print(
-                    f"  ! {ref} : {reliquat:,.0f} F non affectés "
-                    f"(solde ouvert insuffisant pour {mt:,.0f} F)"
-                )
-                partial_orphan = money(partial_orphan + reliquat)
+                print(f"  [applique] {code} : reliquat non affecté {reliquat:,.0f} F")
+                orphan = money(orphan + reliquat)
 
             for facture, part in allocations:
-                row = PaiementClient(
-                    client_id=client.id,
-                    facture_id=facture.id,
-                    reference=ref,
-                    montant=part,
-                    mode_paiement="virement",
-                    date_paiement=d,
-                    justificatif=None,
-                    created_by=user.id,
-                )
-                if dry:
-                    details_new.append((ref, d, facture.numero, part, lib))
-                else:
-                    db.session.add(row)
-                    details_new.append((ref, d, facture.numero, part, lib))
-                created += 1
+                if not dry:
+                    db.session.add(
+                        PaiementClient(
+                            client_id=client.id,
+                            facture_id=facture.id,
+                            reference=pay_ref,
+                            montant=part,
+                            mode_paiement="virement",
+                            date_paiement=d,
+                            justificatif=None,
+                            created_by=user.id,
+                        )
+                    )
+                nb_pay_rows += 1
+                print(f"  [applique] {code} → {facture.numero}: {part:,.0f} F")
 
-            # Recalcul local après chaque encaissement (dans le run)
-            touched = {f.id for f, _ in allocations}
-            for f in factures:
-                if f.id in touched:
-                    # En dry-run on a déjà baissé reste_a_payer localement
-                    if not dry:
-                        db.session.flush()
+            if not dry:
+                db.session.flush()
+                row.paiement_reference = pay_ref
+                touched = {f.id for f, _ in allocations}
+                for f in factures:
+                    if f.id in touched:
                         recalculer_facture_apres_paiements(f)
-                    elif money(f.reste_a_payer or 0) <= 0:
+            else:
+                for f, _ in allocations:
+                    if money(f.reste_a_payer or 0) <= 0:
                         f.statut = "payee"
                     else:
                         f.statut = "partiellement_payee"
 
+            refs_appliquees[code] = pay_ref
             ouvertes = [
                 f
                 for f in factures
@@ -283,37 +490,72 @@ def main() -> int:
             ]
             ouvertes.sort(key=lambda f: (f.date_emission or date.min, f.id or 0))
 
+        # Contrôles d’équilibre
         print()
-        print(f"Lignes paiement créées (détail facture) : {created}")
-        print(f"Encaissements déjà présents (skip)      : {skipped}")
-        if partial_orphan:
-            print(f"Montant non affecté / orphelin          : {partial_orphan:,.0f} F")
+        print("=== Contrôles ===")
+        # Somme des débits 2026 côté hopital (lignes nature ran/paiement de 2026)
+        debits_2026_hopital = money(
+            sum(
+                r["montant"]
+                for r in LIGNES
+                if r["date"].year == 2026 and r["nature"] in ("ran", "paiement")
+            )
+        )
+        print(f"Débits 2026 hopital (détail)     : {debits_2026_hopital:,.0f} F")
+        print(f"Total annoncé 2026 / pièce 33    : {RELEVE_TOTAL_2026:,.0f} F")
+        if debits_2026_hopital == RELEVE_TOTAL_2026:
+            print("  ✓ détail 2026 = total annoncé")
+        else:
+            print(f"  ✗ écart détail/total 2026 : {money(debits_2026_hopital - RELEVE_TOTAL_2026):,.0f} F")
 
-        if details_new:
-            print()
-            print("=== Affectations ===")
-            for ref, d, num, part, lib in details_new:
-                print(f"  {ref} → {num}: {part:,.0f} F")
+        debits_2025_hopital = money(
+            sum(
+                r["montant"]
+                for r in LIGNES
+                if r["date"].year == 2025 and r["nature"] in ("ran", "paiement")
+            )
+        )
+        print(f"Débits 2025 hopital (détail)     : {debits_2025_hopital:,.0f} F")
+        print(f"Total annoncé 2025               : {RELEVE_TOTAL_2025:,.0f} F")
+        ecart_2025 = money(debits_2025_hopital - RELEVE_TOTAL_2025)
+        if ecart_2025:
+            print(
+                f"  ⚠ écart {ecart_2025:,.0f} F entre somme des pièces 2025 et total annoncé "
+                f"(toutes les pièces restent archivées ; Avalon encaissse le détail)."
+            )
+        else:
+            print("  ✓ détail 2025 = total annoncé")
+
+        print()
+        print(f"Encaissements Avalon (applique)  : {total_applique:,.0f} F")
+        print(f"Reports liés (lie, sans 2e débit): {total_lie:,.0f} F")
+        print(f"Lignes contrôle (totaux/factu.)  : {total_controle:,.0f} F (non encaissés)")
+        print(f"Écritures PaiementClient créées  : {nb_pay_rows}")
+        if orphan:
+            print(f"⚠ Montant non affectable         : {orphan:,.0f} F")
+
+        # Facturation 2025 vs CA
+        factu = next(r for r in LIGNES if r["piece"] == "47")
+        print(
+            f"Contrôle facturation pièce 47    : {money(factu['montant']):,.0f} F "
+            f"vs CA client {ca:,.0f} F"
+        )
 
         if not dry:
-            # Recalcul final toutes factures + solde client
             for f in Facture.query.filter_by(client_id=client.id).all():
                 recalculer_facture_apres_paiements(f)
             _recompute_client_solde(client.id)
             db.session.commit()
             print()
-            print("Commit OK.")
+            print("Commit OK — relevé complet + encaissements.")
         else:
             db.session.rollback()
             print()
-            print("Dry-run : rien écrit. Relancer avec --apply pour enregistrer.")
+            print("Dry-run : rien écrit. Relancer avec --apply.")
 
-        # État final (relecture DB si apply, sinon estimation)
         if not dry:
-            for f in factures:
-                db.session.refresh(f)
             client = Client.query.get(client.id)
-            reste_apres = money(
+            reste = money(
                 sum(
                     Decimal(f.reste_a_payer or 0)
                     for f in Facture.query.filter(
@@ -322,28 +564,32 @@ def main() -> int:
                     ).all()
                 )
             )
-            paye_apres = money(
+            paye = money(
                 sum(
                     Decimal(p.montant or 0)
                     for p in PaiementClient.query.filter_by(client_id=client.id).all()
                 )
             )
+            n_releve = ReleveClientLigne.query.filter_by(client_id=client.id, source=SOURCE).count()
         else:
-            reste_apres = money(sum(Decimal(f.reste_a_payer or 0) for f in factures if f.statut in ("emise", "partiellement_payee")))
-            paye_apres = money(deja_paye + total_inclus - partial_orphan)
+            reste = money(
+                sum(
+                    Decimal(f.reste_a_payer or 0)
+                    for f in factures
+                    if f.statut in ("emise", "partiellement_payee")
+                )
+            )
+            paye = total_applique
+            n_releve = len(LIGNES)
 
         print()
-        print("=== Bilan ===")
-        print(f"Total encaissé (base)     : {paye_apres:,.0f} F")
-        print(f"Reste dû (ouvert)         : {reste_apres:,.0f} F")
-        print(f"Solde client encours      : {money(client.solde_encours or 0):,.0f} F")
-        print(f"Relevé solde au 16/09/2026: {RELEVE_SOLDE_DU_2026_09_16:,.0f} F")
-        ecart_solde = money(reste_apres - RELEVE_SOLDE_DU_2026_09_16)
-        if ecart_solde:
-            print(
-                f"Écart solde vs relevé     : {ecart_solde:,.0f} F "
-                f"(factures manquantes/en trop ou écart relevé 51 kF)"
-            )
+        print("=== Bilan Avalon ===")
+        print(f"Lignes relevé en archive : {n_releve}")
+        print(f"Total encaissé           : {paye:,.0f} F")
+        print(f"Reste dû ouvert          : {reste:,.0f} F")
+        print(f"Solde client             : {money(getattr(client, 'solde_encours', 0) or 0):,.0f} F")
+        print(f"Solde relevé au 16/09/26 : {RELEVE_SOLDE_DU:,.0f} F")
+        print(f"Écart solde              : {money(reste - RELEVE_SOLDE_DU):,.0f} F")
         return 0
 
 
