@@ -34,7 +34,7 @@ MODE_PAIEMENT_LABELS = {
     "carte": "Carte Bancaire",
 }
 MODES_PAIEMENT_AUTORISES = set(MODE_PAIEMENT_LABELS.keys())
-PAIEMENTS_PAR_PAGE = 25
+PAIEMENTS_PAR_PAGE = 20
 _MOIS_FILTRE_PAIEMENTS = (
     (1, "Janvier"),
     (2, "Février"),
@@ -394,8 +394,7 @@ def tous_les_paiements():
         q or mode or client_id or date_filtre or date_debut or date_fin or annee or mois
     )
 
-    return render_template(
-        'clients/tous_les_paiements.html',
+    ctx = dict(
         paiements=paiements_page,
         pagination=pagination,
         total_encaisse=total_encaisse,
@@ -418,6 +417,14 @@ def tous_les_paiements():
         has_filtres=has_filtres,
         today=date.today(),
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("clients/_paiements_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('clients/tous_les_paiements.html', **ctx)
 
 
 @clients_bp.route('/<int:id>/paiements')

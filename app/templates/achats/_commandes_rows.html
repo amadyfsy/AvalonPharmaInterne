@@ -1,0 +1,49 @@
+{% macro libelle_statut_commande(st) -%}
+  {% if st == 'brouillon' %}Brouillon
+  {% elif st == 'envoyee' %}Envoyée
+  {% elif st == 'partiellement_recue' %}Partiellement reçue
+  {% elif st == 'recue' %}Reçue
+  {% elif st == 'annulee' %}Annulée
+  {% else %}{{ st }}
+  {% endif %}
+{%- endmacro %}
+
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for c in commandes %}
+  <tr>
+    <td><strong>{{ c.numero }}</strong></td>
+    <td>{{ c.fournisseur.raison_sociale if c.fournisseur else '—' }}</td>
+    <td>{{ c.date_commande.strftime('%d/%m/%Y') if c.date_commande else '—' }}</td>
+    <td>
+      {% set cls = {
+        'brouillon': 'secondary',
+        'envoyee': 'primary',
+        'partiellement_recue': 'warning',
+        'recue': 'success',
+        'annulee': 'danger'
+      } %}
+      <span class="badge bg-{{ cls.get(c.statut, 'secondary') }}">
+        {{ libelle_statut_commande(c.statut) }}
+      </span>
+    </td>
+    <td class="text-end">{{ c.total_ttc }} FCFA</td>
+    <td class="text-end">
+      <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+        <a href="{{ url_for('achats.detail_commande', id=c.id) }}" class="btn btn-sm btn-outline-primary" title="Voir la commande">
+          <i class="bi bi-eye"></i>
+        </a>
+        {% if c.statut != 'recue' and c.statut != 'annulee' %}
+          <a href="{{ url_for('achats.modifier_commande', id=c.id) }}" class="btn btn-sm btn-outline-secondary" title="Modifier">
+            <i class="bi bi-pencil"></i>
+          </a>
+          <form method="post" action="{{ url_for('achats.recevoir_commande', id=c.id) }}" class="d-inline"
+                onsubmit="return confirm('Réceptionner ? Les quantités seront ajoutées au stock (lots + mouvements).');">
+            <button type="submit" class="btn btn-sm btn-outline-success" title="Réceptionner">
+              <i class="bi bi-box-arrow-in-down"></i>
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </td>
+  </tr>
+{% endfor %}

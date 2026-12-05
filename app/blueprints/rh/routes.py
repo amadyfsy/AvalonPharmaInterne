@@ -20,9 +20,9 @@ from flask import flash, redirect, render_template, request, send_file, url_for
 from . import rh_bp
 from .forms import CongeForm, EmployeForm, EmployeSortieForm
 
-PAIES_PAR_PAGE = 15
-EMPLOYES_PAR_PAGE = 15
-CONGES_PAR_PAGE = 15
+PAIES_PAR_PAGE = 20
+EMPLOYES_PAR_PAGE = 20
+CONGES_PAR_PAGE = 20
 
 
 def _decrypt_field(value: str | None) -> str:
@@ -163,8 +163,7 @@ def index():
 
     soldes = _soldes_par_employe()
     peut_modifier = user_has_permission(current_user, 'rh', 'update')
-    return render_template(
-        'rh/employes.html',
+    ctx = dict(
         employes=pagination.items,
         pagination=pagination,
         filtres_url=filtres_url,
@@ -172,6 +171,14 @@ def index():
         statut_filtre=statut,
         peut_modifier=peut_modifier,
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("rh/_employes_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('rh/employes.html', **ctx)
 
 @rh_bp.route('/employes/<int:id>')
 @login_required
@@ -415,12 +422,19 @@ def conges():
         .order_by(Conge.created_at.desc())
         .paginate(page=page, per_page=CONGES_PAR_PAGE, error_out=False)
     )
-    return render_template(
-        'rh/conges.html',
+    ctx = dict(
         conges=pagination.items,
         pagination=pagination,
         filtres_url={},
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("rh/_conges_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('rh/conges.html', **ctx)
 
 @rh_bp.route('/conges/nouveau', methods=['GET', 'POST'])
 @login_required
@@ -530,8 +544,7 @@ def paies():
         .all()
     ]
     peut_payer = user_has_permission(current_user, 'rh', 'update')
-    return render_template(
-        'rh/paies.html',
+    ctx = dict(
         paies=pagination.items,
         pagination=pagination,
         employes=employes,
@@ -545,6 +558,14 @@ def paies():
         peut_payer=peut_payer,
         today=datetime.date.today(),
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("rh/_paies_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('rh/paies.html', **ctx)
 
 def _context_fiche_paie(paie: Paie) -> dict:
     ctx = pdf_company_context()

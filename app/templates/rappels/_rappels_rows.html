@@ -1,0 +1,73 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for r in rappels %}
+  <tr class="{% if r.priorite_affichage == 'retard' %}rappel-row-retard{% elif r.priorite_affichage == 'urgent' %}rappel-row-urgent{% endif %}">
+    <td>
+      <div class="fw-medium">
+        {{ r.titre }}
+        {% if r.est_recurrent %}
+          <span class="badge bg-info text-dark ms-1" title="Rappel récurrent"><i class="bi bi-arrow-repeat"></i></span>
+        {% endif %}
+      </div>
+      {% if r.description %}
+        <div class="small text-muted text-truncate" style="max-width:280px">{{ r.description }}</div>
+      {% endif %}
+      {% if r.notes_report and r.statut != 'valide' %}
+        <div class="small text-info"><i class="bi bi-clock-history me-1"></i>{{ r.notes_report }}</div>
+      {% endif %}
+    </td>
+    <td><span class="badge text-bg-light border">{{ r.categorie_label }}</span></td>
+    <td>
+      <span class="badge badge-importance-{{ r.importance }}">{{ r.importance_label }}</span>
+    </td>
+    <td class="text-nowrap">{{ r.date_prevue.strftime('%d/%m/%Y') if r.date_prevue else '—' }}</td>
+    <td class="text-nowrap">
+      {{ r.date_limite.strftime('%d/%m/%Y') if r.date_limite else '—' }}
+      {% if r.est_en_retard %}<span class="badge bg-danger ms-1">Retard</span>{% endif %}
+    </td>
+    <td>
+      {% if r.statut == 'valide' %}
+        <span class="badge bg-success">Validé</span>
+        {% if r.valide_le %}
+          <div class="small text-muted">{{ r.valide_le.strftime('%d/%m/%Y') }}</div>
+        {% endif %}
+      {% elif r.est_a_traiter %}
+        <span class="badge bg-warning text-dark">À traiter</span>
+      {% else %}
+        <span class="badge bg-secondary">Planifié</span>
+      {% endif %}
+    </td>
+    <td class="text-end text-nowrap">
+      {% if r.statut != 'valide' %}
+        {% if peut_valider %}
+          <form method="post" action="{{ url_for('rappels.valider', id=r.id) }}" class="d-inline">
+            <button type="submit" class="btn btn-sm btn-success" title="Marquer comme traité">
+              <i class="bi bi-check-lg"></i>
+            </button>
+          </form>
+        {% endif %}
+        {% if peut_creer %}
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-warning btn-reporter-rappel"
+            title="Remettre à plus tard"
+            data-bs-toggle="modal"
+            data-bs-target="#modalReporterRappel"
+            data-id="{{ r.id }}"
+            data-titre="{{ r.titre }}"
+            data-date-prevue="{{ r.date_prevue.strftime('%Y-%m-%d') if r.date_prevue else '' }}"
+            data-date-limite="{{ r.date_limite.strftime('%Y-%m-%d') if r.date_limite else '' }}"
+          >
+            <i class="bi bi-calendar-plus"></i>
+          </button>
+        {% endif %}
+      {% endif %}
+      {% if peut_supprimer %}
+        <form method="post" action="{{ url_for('rappels.supprimer', id=r.id) }}" class="d-inline" onsubmit="return confirm('Supprimer ce rappel ?');">
+          <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
+      {% endif %}
+    </td>
+  </tr>
+{% endfor %}

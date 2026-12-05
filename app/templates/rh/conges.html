@@ -9,7 +9,7 @@
       <p class="small text-muted mb-0">
         {% if pagination.total %}
           <strong>{{ pagination.total }}</strong> demande(s)
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           Aucune demande de congé.
         {% endif %}
@@ -18,7 +18,7 @@
     <a href="{{ url_for('rh.nouveau_conge') }}" class="btn btn-primary btn-sm">Demander un congé</a>
   </div>
 
-  <div class="card shadow-sm">
+  <div class="card shadow-sm" data-infinite-root>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover mb-0">
@@ -32,54 +32,25 @@
               <th>Statut</th>
             </tr>
           </thead>
-          <tbody>
-            {% for c in conges %}
-              <tr>
-                <td>{{ c.employe.nom }} {{ c.employe.prenom }}</td>
-                <td>{{ c.type_conge }}</td>
-                <td>{{ c.date_debut.strftime('%d/%m/%Y') if c.date_debut else '' }}</td>
-                <td>{{ c.date_fin.strftime('%d/%m/%Y') if c.date_fin else '' }}</td>
-                <td>{{ c.nb_jours }}</td>
-                <td>{{ c.statut }}</td>
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('rh.conges') }}"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if conges %}
+              {% include 'rh/_conges_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="6" class="text-center text-muted py-4">Aucun congé</td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
 
-      {% if pagination.pages > 1 %}
-        <div class="card-footer bg-transparent border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
-          <span class="small text-muted">
-            Affichage {{ ((pagination.page - 1) * pagination.per_page) + 1 }}
-            – {{ [pagination.page * pagination.per_page, pagination.total]|min }}
-            sur {{ pagination.total }}
-          </span>
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('rh.conges', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}" aria-label="Page précédente">
-                <i class="bi bi-chevron-left"></i>
-              </a>
-            </li>
-            {% for pnum in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
-              {% if pnum %}
-                <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('rh.conges', page=pnum, **filtres_url) }}">{{ pnum }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('rh.conges', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}" aria-label="Page suivante">
-                <i class="bi bi-chevron-right"></i>
-              </a>
-            </li>
-          </ul>
-        </div>
+      {% if conges and pagination.has_next %}
+        {% include 'partials/_infinite_sentinel.html' %}
       {% endif %}
     </div>
   </div>

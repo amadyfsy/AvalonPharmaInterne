@@ -1,0 +1,44 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for e in employes %}
+  {% set solde = soldes.get(e.id, 0) %}
+  <tr>
+    <td><code class="small">{{ e.matricule }}</code></td>
+    <td>
+      <a href="{{ url_for('rh.detail_employe', id=e.id) }}" class="text-decoration-none fw-medium">
+        {{ e.nom }} {{ e.prenom }}
+      </a>
+      {% if e.email %}<div class="small text-muted">{{ e.email }}</div>{% endif %}
+    </td>
+    <td>{{ e.poste }}</td>
+    <td class="text-nowrap">{{ e.type_contrat }}</td>
+    <td>
+      {% if e.statut == 'actif' %}
+        <span class="badge bg-success">Actif</span>
+      {% elif e.statut == 'suspendu' %}
+        <span class="badge bg-warning text-dark">Suspendu</span>
+      {% else %}
+        <span class="badge bg-secondary">Inactif</span>
+        {% if e.motif_sortie %}
+          <div class="small text-muted">{{ e.motif_sortie_label }}</div>
+        {% endif %}
+      {% endif %}
+    </td>
+    <td class="text-end">
+      {% if solde > 0 %}
+        <span class="fw-semibold text-danger">{{ "{:,.0f}".format(solde).replace(",", "\u202f") }}</span>
+      {% else %}
+        <span class="text-muted">0</span>
+      {% endif %}
+    </td>
+    <td class="text-end text-nowrap">
+      <a href="{{ url_for('rh.detail_employe', id=e.id) }}" class="btn btn-sm btn-outline-primary" title="Voir">
+        <i class="bi bi-eye"></i>
+      </a>
+      {% if peut_modifier %}
+        <a href="{{ url_for('rh.modifier_employe', id=e.id) }}" class="btn btn-sm btn-outline-secondary" title="Modifier">
+          <i class="bi bi-pencil"></i>
+        </a>
+      {% endif %}
+    </td>
+  </tr>
+{% endfor %}

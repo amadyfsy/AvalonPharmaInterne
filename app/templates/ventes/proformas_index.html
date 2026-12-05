@@ -93,7 +93,7 @@
           {% elif statut_filtre == 'tous' %} · tous les statuts
           {% elif statut_filtre %} · statut : {{ libelle_statut_proforma(statut_filtre) }}
           {% endif %}
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           Aucune proforma ne correspond aux critères.
         {% endif %}
@@ -101,7 +101,7 @@
     </div>
   </div>
 
-  <div class="card shadow-sm">
+  <div class="card shadow-sm" data-infinite-root>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -115,59 +115,15 @@
               <th class="text-end" style="min-width:260px;">Actions</th>
             </tr>
           </thead>
-          <tbody>
-            {% for p in proformas %}
-              <tr>
-                <td>
-                  <a href="{{ url_for('ventes.proforma_detail', id=p.id) }}" class="fw-semibold text-decoration-none">
-                    {{ p.numero }}
-                  </a>
-                </td>
-                <td>{{ p.client.raison_sociale if p.client else '—' }}</td>
-                <td>{{ p.date_emission.strftime('%d/%m/%Y') if p.date_emission else '' }}</td>
-                <td class="text-end">{{ format_fcfa(p.total_ttc) if p.total_ttc is not none else '—' }}</td>
-                <td>{{ badge_statut_proforma(p.statut) }}</td>
-                <td class="text-end">
-                  <div class="btn-group btn-group-sm" role="group">
-                    <a class="btn btn-outline-secondary" href="{{ url_for('ventes.proforma_detail', id=p.id) }}" title="Voir">
-                      <i class="bi bi-eye"></i>
-                    </a>
-                    {% if p.statut != 'converti' %}
-                      <a class="btn btn-outline-primary" href="{{ url_for('ventes.modifier_proforma', id=p.id) }}" title="Modifier">
-                        <i class="bi bi-pencil"></i>
-                      </a>
-                    {% endif %}
-                    <a class="btn btn-outline-primary js-facture-print"
-                       href="{{ url_for('ventes.proforma_imprimer', id=p.id) }}"
-                       data-doc-type="proforma"
-                       data-print-url="{{ url_for('ventes.proforma_imprimer', id=p.id) }}"
-                       data-has-cachet="{{ '1' if has_cachet else '0' }}"
-                       title="Imprimer">
-                      <i class="bi bi-printer"></i>
-                    </a>
-                    <a class="btn btn-outline-secondary js-facture-download"
-                       href="{{ url_for('ventes.proforma_pdf', id=p.id) }}"
-                       data-doc-type="proforma"
-                       data-pdf-url="{{ url_for('ventes.proforma_pdf', id=p.id) }}"
-                       data-has-cachet="{{ '1' if has_cachet else '0' }}"
-                       title="PDF">
-                      <i class="bi bi-file-earmark-pdf"></i>
-                    </a>
-                    {% if p.statut != 'converti' %}
-                      <a class="btn btn-primary" href="{{ url_for('ventes.convertir_proforma', id=p.id) }}" title="Valider (facture + BL)">
-                        <i class="bi bi-arrow-repeat"></i>
-                      </a>
-                      <form method="post" action="{{ url_for('ventes.supprimer_proforma', id=p.id) }}" class="d-inline"
-                            onsubmit="return confirm('Supprimer définitivement la proforma {{ p.numero }} ?');">
-                        <input type="hidden" name="next" value="{{ request.full_path }}">
-                        <button class="btn btn-outline-danger" type="submit" title="Supprimer">
-                          <i class="bi bi-trash"></i>
-                        </button>
-                      </form>
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('ventes.proformas') }}"
+            data-form="#proformasFiltersForm"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if proformas %}
+              {% include 'ventes/_proformas_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="6" class="text-center text-muted py-5">
@@ -187,39 +143,12 @@
                   {% endif %}
                 </td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
-      {% if pagination.pages > 1 %}
-        <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-top" aria-label="Pagination proformas">
-          <span class="small text-muted mb-0">
-            Affichage {{ ((pagination.page - 1) * pagination.per_page) + 1 }}
-            – {{ [pagination.page * pagination.per_page, pagination.total]|min }}
-            sur {{ pagination.total }}
-          </span>
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('ventes.proformas', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}" aria-label="Page précédente">
-                <i class="bi bi-chevron-left"></i>
-              </a>
-            </li>
-            {% for pnum in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
-              {% if pnum %}
-                <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('ventes.proformas', page=pnum, **filtres_url) }}">{{ pnum }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('ventes.proformas', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}" aria-label="Page suivante">
-                <i class="bi bi-chevron-right"></i>
-              </a>
-            </li>
-          </ul>
-        </nav>
+      {% if proformas and pagination.has_next %}
+        {% include 'partials/_infinite_sentinel.html' %}
       {% endif %}
     </div>
   </div>

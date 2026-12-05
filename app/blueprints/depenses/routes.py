@@ -117,7 +117,7 @@ def _depenses_kpi_mois():
     }
 
 
-DEPENSES_PAR_PAGE = 15
+DEPENSES_PAR_PAGE = 20
 
 
 @depenses_bp.route('/')
@@ -217,8 +217,7 @@ def index():
         annees_dispo.append(annee)
         annees_dispo.sort(reverse=True)
 
-    return render_template(
-        'depenses/index.html',
+    ctx = dict(
         depenses=pagination.items,
         pagination=pagination,
         categories=categories,
@@ -235,6 +234,14 @@ def index():
         mois_filtre=mois,
         **kpi,
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("depenses/_depenses_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('depenses/index.html', **ctx)
 
 
 def _filtre_label_export_depenses(annee, mois, categorie) -> str:

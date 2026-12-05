@@ -1,0 +1,70 @@
+{% macro badge_statut_proforma(st) -%}
+  {% if st == 'converti' %}
+    <span class="badge bg-success">Convertie</span>
+  {% elif st == 'accepte' %}
+    <span class="badge bg-primary">Acceptée</span>
+  {% elif st == 'envoye' %}
+    <span class="badge bg-info text-dark">Envoyée</span>
+  {% elif st == 'brouillon' %}
+    <span class="badge bg-secondary">Brouillon</span>
+  {% elif st == 'refuse' %}
+    <span class="badge bg-dark">Refusée</span>
+  {% else %}
+    <span class="badge bg-light text-dark">{{ st }}</span>
+  {% endif %}
+{%- endmacro %}
+
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for p in proformas %}
+  <tr>
+    <td>
+      <a href="{{ url_for('ventes.proforma_detail', id=p.id) }}" class="fw-semibold text-decoration-none">
+        {{ p.numero }}
+      </a>
+    </td>
+    <td>{{ p.client.raison_sociale if p.client else '—' }}</td>
+    <td>{{ p.date_emission.strftime('%d/%m/%Y') if p.date_emission else '' }}</td>
+    <td class="text-end">{{ format_fcfa(p.total_ttc) if p.total_ttc is not none else '—' }}</td>
+    <td>{{ badge_statut_proforma(p.statut) }}</td>
+    <td class="text-end">
+      <div class="btn-group btn-group-sm" role="group">
+        <a class="btn btn-outline-secondary" href="{{ url_for('ventes.proforma_detail', id=p.id) }}" title="Voir">
+          <i class="bi bi-eye"></i>
+        </a>
+        {% if p.statut != 'converti' %}
+          <a class="btn btn-outline-primary" href="{{ url_for('ventes.modifier_proforma', id=p.id) }}" title="Modifier">
+            <i class="bi bi-pencil"></i>
+          </a>
+        {% endif %}
+        <a class="btn btn-outline-primary js-facture-print"
+           href="{{ url_for('ventes.proforma_imprimer', id=p.id) }}"
+           data-doc-type="proforma"
+           data-print-url="{{ url_for('ventes.proforma_imprimer', id=p.id) }}"
+           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+           title="Imprimer">
+          <i class="bi bi-printer"></i>
+        </a>
+        <a class="btn btn-outline-secondary js-facture-download"
+           href="{{ url_for('ventes.proforma_pdf', id=p.id) }}"
+           data-doc-type="proforma"
+           data-pdf-url="{{ url_for('ventes.proforma_pdf', id=p.id) }}"
+           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+           title="PDF">
+          <i class="bi bi-file-earmark-pdf"></i>
+        </a>
+        {% if p.statut != 'converti' %}
+          <a class="btn btn-primary" href="{{ url_for('ventes.convertir_proforma', id=p.id) }}" title="Valider (facture + BL)">
+            <i class="bi bi-arrow-repeat"></i>
+          </a>
+          <form method="post" action="{{ url_for('ventes.supprimer_proforma', id=p.id) }}" class="d-inline"
+                onsubmit="return confirm('Supprimer définitivement la proforma {{ p.numero }} ?');">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <button class="btn btn-outline-danger" type="submit" title="Supprimer">
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </td>
+  </tr>
+{% endfor %}

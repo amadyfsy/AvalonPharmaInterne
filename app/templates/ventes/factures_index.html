@@ -250,6 +250,7 @@
           if (id !== requestId) return;
           root.innerHTML = html;
           updateUrl(params);
+          if (window.AvalonInfiniteScroll) window.AvalonInfiniteScroll.init(root);
         })
         .catch(function (err) {
           if (err && err.name === 'AbortError') return;
@@ -307,22 +308,6 @@
         });
         loadResults({ page: 1 });
         return;
-      }
-      var pageLink = e.target.closest('a.js-factures-page');
-      if (!pageLink || !root.contains(pageLink)) return;
-      var href = pageLink.getAttribute('href');
-      if (!href || href === '#') {
-        e.preventDefault();
-        return;
-      }
-      e.preventDefault();
-      if (window.hidePageLoader) window.hidePageLoader(true);
-      try {
-        var u = new URL(href, window.location.origin);
-        var page = parseInt(u.searchParams.get('page') || '1', 10) || 1;
-        loadResults({ page: page });
-      } catch (err) {
-        window.location.href = href;
       }
     });
   })();

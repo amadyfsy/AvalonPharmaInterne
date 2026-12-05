@@ -71,7 +71,7 @@
           <strong>{{ pagination.total }}</strong> bon(s) de livraison
           {% if q %} pour « {{ q }} »{% endif %}
           {% if statut_filtre %} · statut : {{ libelle_statut_bl(statut_filtre) }}{% endif %}
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           Aucun bon de livraison ne correspond aux critères.
         {% endif %}
@@ -79,7 +79,7 @@
     </div>
   </div>
 
-  <div class="card shadow-sm">
+  <div class="card shadow-sm" data-infinite-root>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -92,48 +92,15 @@
               <th class="text-end" style="min-width:200px;">Actions</th>
             </tr>
           </thead>
-          <tbody>
-            {% for bl in bls %}
-              <tr>
-                <td>
-                  <a href="{{ url_for('ventes.bl_detail', id=bl.id) }}" class="fw-semibold text-decoration-none">
-                    {{ bl.numero }}
-                  </a>
-                </td>
-                <td>{{ bl.client.raison_sociale if bl.client else '—' }}</td>
-                <td>{{ bl.date_livraison.strftime('%d/%m/%Y') if bl.date_livraison else '' }}</td>
-                <td>{{ badge_statut_bl(bl.statut) }}</td>
-                <td class="text-end">
-                  <div class="btn-group btn-group-sm" role="group">
-                    <a class="btn btn-outline-secondary" href="{{ url_for('ventes.bl_detail', id=bl.id) }}" title="Voir">
-                      <i class="bi bi-eye"></i>
-                    </a>
-                    <a class="btn btn-outline-primary js-bl-print"
-                       href="{{ url_for('ventes.bl_imprimer', id=bl.id) }}"
-                       data-print-url="{{ url_for('ventes.bl_imprimer', id=bl.id) }}"
-                       data-doc-type="bl"
-                       data-has-cachet="{{ '1' if has_cachet else '0' }}"
-                       title="Imprimer">
-                      <i class="bi bi-printer"></i>
-                    </a>
-                    <a class="btn btn-outline-secondary js-bl-download"
-                       href="{{ url_for('ventes.bl_pdf', id=bl.id) }}"
-                       data-pdf-url="{{ url_for('ventes.bl_pdf', id=bl.id) }}"
-                       data-doc-type="bl"
-                       data-has-cachet="{{ '1' if has_cachet else '0' }}"
-                       title="PDF">
-                      <i class="bi bi-file-earmark-pdf"></i>
-                    </a>
-                    {% if bl.statut != 'livre' %}
-                      <form method="post" action="{{ url_for('ventes.valider_bl', id=bl.id) }}" class="d-inline">
-                        <button class="btn btn-outline-success" type="submit" title="Marquer livré">
-                          <i class="bi bi-check-lg"></i>
-                        </button>
-                      </form>
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('ventes.bons_livraison') }}"
+            data-form="#blFiltersForm"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if bls %}
+              {% include 'ventes/_bl_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="5" class="text-center text-muted py-5">
@@ -147,39 +114,12 @@
                   {% endif %}
                 </td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
-      {% if pagination.pages > 1 %}
-        <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-top" aria-label="Pagination bons de livraison">
-          <span class="small text-muted mb-0">
-            Affichage {{ ((pagination.page - 1) * pagination.per_page) + 1 }}
-            – {{ [pagination.page * pagination.per_page, pagination.total]|min }}
-            sur {{ pagination.total }}
-          </span>
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('ventes.bons_livraison', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}" aria-label="Page précédente">
-                <i class="bi bi-chevron-left"></i>
-              </a>
-            </li>
-            {% for pnum in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
-              {% if pnum %}
-                <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('ventes.bons_livraison', page=pnum, **filtres_url) }}">{{ pnum }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('ventes.bons_livraison', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}" aria-label="Page suivante">
-                <i class="bi bi-chevron-right"></i>
-              </a>
-            </li>
-          </ul>
-        </nav>
+      {% if bls and pagination.has_next %}
+        {% include 'partials/_infinite_sentinel.html' %}
       {% endif %}
     </div>
   </div>

@@ -1,0 +1,63 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for d in depenses %}
+  <tr data-depense-id="{{ d.id }}" data-depense-statut="{{ d.statut }}">
+    <td><code class="small">{{ d.reference }}</code></td>
+    <td>
+      <span class="fw-medium">{{ d.libelle }}</span>
+      {% if d.fournisseur %}
+        <div class="small text-muted">Fourn. : {{ d.fournisseur.raison_sociale }}</div>
+      {% endif %}
+    </td>
+    <td>
+      {% if d.categorie %}
+        <span class="d-inline-flex align-items-center gap-1">
+          <i class="bi {{ d.categorie.icone or 'bi-tag' }} text-primary"></i>
+          {{ d.categorie.nom }}
+        </span>
+      {% else %}
+        —
+      {% endif %}
+    </td>
+    <td>
+      {% if d.type_depense == 'fixe' %}
+        <span class="badge rounded-pill bg-primary">Fixe</span>
+      {% else %}
+        <span class="badge rounded-pill bg-info text-dark">Variable</span>
+      {% endif %}
+    </td>
+    <td class="text-nowrap">{{ d.date_depense.strftime('%d/%m/%Y') if d.date_depense else '—' }}</td>
+    <td>
+      {% if d.justificatif %}
+        <a href="{{ url_for('depenses.justificatif_fichier', stored_name=d.justificatif) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" title="Voir le justificatif">
+          <i class="bi bi-paperclip"></i>
+        </a>
+      {% else %}
+        <span class="text-muted small">—</span>
+      {% endif %}
+    </td>
+    <td class="text-end fw-semibold text-nowrap">{{ "{:,.2f}".format(d.montant_ttc|float).replace(",", "\u202f").replace(".", ",") }}</td>
+    <td class="js-depense-statut">
+      {% if d.statut == 'en_attente' %}
+        <span class="badge bg-warning text-dark">En attente</span>
+      {% elif d.statut == 'valide' %}
+        <span class="badge bg-success">Validée</span>
+      {% else %}
+        <span class="badge bg-secondary">Rejetée</span>
+      {% endif %}
+    </td>
+    {% if peut_valider %}
+      <td class="text-end text-nowrap js-depense-actions">
+        {% if d.statut == 'en_attente' %}
+          <button type="button" class="btn btn-sm btn-success js-depense-valider" data-url="{{ url_for('depenses.valider_depense', id=d.id) }}" title="Valider">
+            <i class="bi bi-check-lg"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger js-depense-rejeter" data-url="{{ url_for('depenses.rejeter_depense', id=d.id) }}" title="Rejeter">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        {% else %}
+          <span class="text-muted small">—</span>
+        {% endif %}
+      </td>
+    {% endif %}
+  </tr>
+{% endfor %}

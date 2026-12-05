@@ -1,0 +1,52 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for p in paies %}
+  <tr>
+    <td>{{ p.employe.nom }} {{ p.employe.prenom }}</td>
+    <td class="text-nowrap">{{ '%02d'|format(p.mois) }}/{{ p.annee }}</td>
+    <td class="text-end">{{ "{:,.0f}".format(p.brut).replace(",", "\u202f") }}</td>
+    <td class="text-end text-muted small">{{ "{:,.0f}".format(p.charges_patronales_calc).replace(",", "\u202f") }}</td>
+    <td class="text-end fw-semibold">{{ "{:,.0f}".format(p.net_a_payer|float).replace(",", "\u202f") }} FCFA</td>
+    <td>
+      {% if p.statut == 'paye' %}
+        <span class="badge bg-success">Payé</span>
+        {% if p.date_paiement %}
+          <div class="small text-muted">{{ p.date_paiement.strftime('%d/%m/%Y') }}</div>
+        {% endif %}
+      {% else %}
+        <span class="badge bg-warning text-dark">Généré</span>
+      {% endif %}
+    </td>
+    <td>
+      {% if p.depense %}
+        <a href="{{ url_for('depenses.index', q=p.depense.reference) }}" class="small text-decoration-none">
+          <code>{{ p.depense.reference }}</code>
+        </a>
+      {% else %}
+        <span class="text-muted small">—</span>
+      {% endif %}
+    </td>
+    <td class="text-end text-nowrap">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('rh.paie_detail', id=p.id) }}" title="Voir le bulletin">
+        <i class="bi bi-eye"></i>
+      </a>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('rh.paie_pdf', id=p.id) }}" title="PDF">
+        <i class="bi bi-printer"></i>
+      </a>
+      {% if peut_payer and p.statut != 'paye' %}
+        <button
+          type="button"
+          class="btn btn-sm btn-success btn-payer-paie"
+          title="Enregistrer le paiement"
+          data-bs-toggle="modal"
+          data-bs-target="#modalPayerPaie"
+          data-id="{{ p.id }}"
+          data-employe="{{ p.employe.nom }} {{ p.employe.prenom }}"
+          data-periode="{{ '%02d'|format(p.mois) }}/{{ p.annee }}"
+          data-montant="{{ "{:,.0f}".format(p.net_a_payer|float).replace(",", " ") }}"
+        >
+          <i class="bi bi-cash-coin"></i>
+        </button>
+      {% endif %}
+    </td>
+  </tr>
+{% endfor %}

@@ -104,8 +104,7 @@ def index():
     if not form.date_limite.data:
         form.date_limite.data = today
 
-    return render_template(
-        'rappels/index.html',
+    ctx = dict(
         rappels=pagination.items,
         pagination=pagination,
         form=form,
@@ -129,6 +128,14 @@ def index():
         peut_valider=user_has_permission(current_user, 'rappels', 'valider'),
         peut_supprimer=user_has_permission(current_user, 'rappels', 'delete'),
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("rappels/_rappels_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('rappels/index.html', **ctx)
 
 
 @rappels_bp.route('/nouveau', methods=['POST'])

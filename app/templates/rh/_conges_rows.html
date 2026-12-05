@@ -1,0 +1,11 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for c in conges %}
+  <tr>
+    <td>{{ c.employe.nom }} {{ c.employe.prenom }}</td>
+    <td>{{ c.type_conge }}</td>
+    <td>{{ c.date_debut.strftime('%d/%m/%Y') if c.date_debut else '' }}</td>
+    <td>{{ c.date_fin.strftime('%d/%m/%Y') if c.date_fin else '' }}</td>
+    <td>{{ c.nb_jours }}</td>
+    <td>{{ c.statut }}</td>
+  </tr>
+{% endfor %}

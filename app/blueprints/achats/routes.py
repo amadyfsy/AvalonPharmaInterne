@@ -31,7 +31,7 @@ from flask import abort, flash, redirect, render_template, request, send_file, u
 
 from . import achats_bp
 
-COMMANDES_PAR_PAGE = 15
+COMMANDES_PAR_PAGE = 20
 
 _STATUTS_COMMANDE = (
     'brouillon',
@@ -429,8 +429,7 @@ def index():
     if statut:
         filtres_url['statut'] = statut
 
-    return render_template(
-        'achats/index.html',
+    ctx = dict(
         commandes=pagination.items,
         pagination=pagination,
         q=q,
@@ -438,6 +437,14 @@ def index():
         filtres_url=filtres_url,
         statuts_commande=_STATUTS_COMMANDE,
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("achats/_commandes_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('achats/index.html', **ctx)
 
 
 @achats_bp.route('/approvisionnement')

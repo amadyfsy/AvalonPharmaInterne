@@ -42,7 +42,7 @@ def audit_logs():
 
     pagination = (
         query.order_by(AuditLog.timestamp.desc())
-        .paginate(page=page, per_page=50, error_out=False)
+        .paginate(page=page, per_page=20, error_out=False)
     )
     filtres_url = {}
     if module:
@@ -50,14 +50,21 @@ def audit_logs():
     if action:
         filtres_url['action'] = action
 
-    return render_template(
-        'securite/audit.html',
+    ctx = dict(
         logs=pagination.items,
         pagination=pagination,
         module_filtre=module,
         action_filtre=action,
         filtres_url=filtres_url,
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("securite/_audit_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('securite/audit.html', **ctx)
 
 
 @securite_bp.route('/utilisateurs', methods=['GET', 'POST'])

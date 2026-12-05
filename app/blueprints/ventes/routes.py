@@ -595,7 +595,7 @@ def nouvelle_vente():
         prefill_proforma=request.args.get('mode') == 'proforma',
     )
 
-PROFORMAS_PAR_PAGE = 15
+PROFORMAS_PAR_PAGE = 20
 
 _STATUTS_PROFORMA = (
     'brouillon',
@@ -679,8 +679,7 @@ def proformas():
 
     has_filtres = bool(q or statut != 'ouverts' or annee or mois)
 
-    return render_template(
-        'ventes/proformas_index.html',
+    ctx = dict(
         proformas=pagination.items,
         pagination=pagination,
         q=q,
@@ -695,6 +694,14 @@ def proformas():
         format_fcfa=format_montant_espace,
         has_cachet=has_cachet(),
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("ventes/_proformas_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('ventes/proformas_index.html', **ctx)
 
 
 @ventes_bp.route('/proformas/<int:id>')
@@ -720,8 +727,8 @@ def proforma_detail(id):
         has_cachet=has_cachet(),
     )
 
-FACTURES_PAR_PAGE = 15
-BL_PAR_PAGE = 15
+FACTURES_PAR_PAGE = 20
+BL_PAR_PAGE = 20
 
 _STATUTS_BL = (
     'prepare',
@@ -852,7 +859,15 @@ def factures():
         format_fcfa=format_montant_espace,
         has_cachet=has_cachet(),
     )
-    if request.args.get("partial") == "1":
+    partial = request.args.get("partial") or ""
+    if partial == "rows":
+        from flask import make_response
+
+        html = render_template("ventes/_factures_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    if partial == "1":
         return render_template("ventes/_factures_results.html", **ctx)
     return render_template("ventes/factures_index.html", **ctx)
 
@@ -1030,8 +1045,7 @@ def bons_livraison():
     if statut:
         filtres_url['statut'] = statut
 
-    return render_template(
-        'ventes/bl_index.html',
+    ctx = dict(
         bls=pagination.items,
         pagination=pagination,
         q=q,
@@ -1040,6 +1054,14 @@ def bons_livraison():
         statuts_bl=_STATUTS_BL,
         has_cachet=has_cachet(),
     )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("ventes/_bl_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template('ventes/bl_index.html', **ctx)
 
 
 @ventes_bp.route('/bons-livraison/<int:id>')

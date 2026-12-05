@@ -1,0 +1,70 @@
+{% macro badge_statut_facture(st) -%}
+  {% if st == 'payee' %}
+    <span class="badge rounded-pill fact-badge fact-badge--payee">Payée</span>
+  {% elif st == 'partiellement_payee' %}
+    <span class="badge rounded-pill fact-badge fact-badge--partielle">Partielle</span>
+  {% elif st == 'emise' %}
+    <span class="badge rounded-pill fact-badge fact-badge--emise">Émise</span>
+  {% elif st == 'brouillon' %}
+    <span class="badge rounded-pill fact-badge fact-badge--brouillon">Brouillon</span>
+  {% elif st == 'annulee' %}
+    <span class="badge rounded-pill fact-badge fact-badge--annulee">Annulée</span>
+  {% else %}
+    <span class="badge rounded-pill bg-light text-dark">{{ st }}</span>
+  {% endif %}
+{%- endmacro %}
+
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for f in factures %}
+  {% set reste = f.reste_a_payer|float if f.reste_a_payer is not none else 0 %}
+  <tr>
+    <td class="ps-3">
+      <a href="{{ url_for('ventes.facture_detail', id=f.id) }}" class="fact-num">{{ f.numero }}</a>
+    </td>
+    <td>
+      <div class="fact-client text-truncate" title="{{ f.client.raison_sociale if f.client else '' }}">
+        {{ f.client.raison_sociale if f.client else '—' }}
+      </div>
+    </td>
+    <td class="fact-date">{{ f.date_emission.strftime('%d/%m/%Y') if f.date_emission else '—' }}</td>
+    <td class="text-end fact-amount">
+      {{ format_fcfa(f.total_ttc) if f.total_ttc is not none else '—' }}
+      <span class="unit">FCFA</span>
+    </td>
+    <td class="text-end fact-reste {% if reste > 0 %}is-due{% else %}is-paid{% endif %}">
+      {% if f.reste_a_payer is not none %}
+        {{ format_fcfa(f.reste_a_payer) }}
+        <span class="unit" style="font-size:0.7rem;font-weight:500;color:#adb5bd;margin-left:0.15rem;">FCFA</span>
+      {% else %}—{% endif %}
+    </td>
+    <td>{{ badge_statut_facture(f.statut) }}</td>
+    <td class="text-end pe-3">
+      <div class="btn-group btn-group-sm" role="group">
+        <a class="btn btn-outline-secondary" href="{{ url_for('ventes.facture_detail', id=f.id) }}" title="Voir"><i class="bi bi-eye"></i></a>
+        {% if f.statut == 'brouillon' %}
+          <a class="btn btn-outline-primary" href="{{ url_for('ventes.modifier_facture', id=f.id) }}" title="Modifier"><i class="bi bi-pencil"></i></a>
+        {% endif %}
+        {% if f.statut != 'annulee' %}
+          <form method="post" action="{{ url_for('ventes.annuler_facture', id=f.id) }}" class="d-inline"
+                onsubmit="return confirm('Annuler la facture {{ f.numero }} ?\n\nElle ne sera pas supprimée.');">
+            <button type="submit" class="btn btn-outline-danger" title="Annuler"><i class="bi bi-x-circle"></i></button>
+          </form>
+        {% endif %}
+        <a class="btn btn-primary js-facture-download"
+           href="{{ url_for('ventes.facture_pdf', id=f.id) }}"
+           data-pdf-url="{{ url_for('ventes.facture_pdf', id=f.id) }}"
+           data-has-bl="{{ '1' if bl_par_facture.get(f.id) else '0' }}"
+           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+           {% if bl_par_facture.get(f.id) %}data-bl-num="{{ bl_par_facture[f.id].numero }}"{% endif %}
+           title="Télécharger PDF"><i class="bi bi-download"></i></a>
+        <a class="btn btn-outline-secondary js-facture-print"
+           href="{{ url_for('ventes.facture_imprimer', id=f.id) }}"
+           data-print-url="{{ url_for('ventes.facture_imprimer', id=f.id) }}"
+           data-has-bl="{{ '1' if bl_par_facture.get(f.id) else '0' }}"
+           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+           {% if bl_par_facture.get(f.id) %}data-bl-num="{{ bl_par_facture[f.id].numero }}"{% endif %}
+           title="Aperçu"><i class="bi bi-printer"></i></a>
+      </div>
+    </td>
+  </tr>
+{% endfor %}

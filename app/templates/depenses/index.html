@@ -107,7 +107,7 @@
 
   <div class="card shadow-sm border-0 mb-3">
     <div class="card-body py-3">
-      <form method="get" class="row g-2 align-items-end">
+      <form id="depensesFiltersForm" method="get" class="row g-2 align-items-end">
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="depAnnee">Année</label>
           <select name="annee" id="depAnnee" class="form-select form-select-sm">
@@ -172,7 +172,7 @@
             · {{ mois_dispo[mois_filtre - 1][1] }}
           {% endif %}
           {% if q %} · « {{ q }} »{% endif %}
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           Aucune dépense ne correspond aux critères.
         {% endif %}
@@ -180,13 +180,13 @@
     </div>
   </div>
 
-  <div class="card dep-table-card shadow-sm border-0">
+  <div class="card dep-table-card shadow-sm border-0" data-infinite-root>
     <div class="card-header bg-transparent border-0 pt-3 pb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h2 class="h6 mb-0"><i class="bi bi-list-ul me-2 text-primary"></i>Historique</h2>
       <span class="small text-muted">
         {% if pagination.total %}
           {{ pagination.total }} dépense(s)
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           0 dépense
         {% endif %}
@@ -208,68 +208,15 @@
               {% if peut_valider %}<th class="text-end">Actions</th>{% endif %}
             </tr>
           </thead>
-          <tbody>
-            {% for d in depenses %}
-              <tr data-depense-id="{{ d.id }}" data-depense-statut="{{ d.statut }}">
-                <td><code class="small">{{ d.reference }}</code></td>
-                <td>
-                  <span class="fw-medium">{{ d.libelle }}</span>
-                  {% if d.fournisseur %}
-                    <div class="small text-muted">Fourn. : {{ d.fournisseur.raison_sociale }}</div>
-                  {% endif %}
-                </td>
-                <td>
-                  {% if d.categorie %}
-                    <span class="d-inline-flex align-items-center gap-1">
-                      <i class="bi {{ d.categorie.icone or 'bi-tag' }} text-primary"></i>
-                      {{ d.categorie.nom }}
-                    </span>
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td>
-                  {% if d.type_depense == 'fixe' %}
-                    <span class="badge rounded-pill bg-primary">Fixe</span>
-                  {% else %}
-                    <span class="badge rounded-pill bg-info text-dark">Variable</span>
-                  {% endif %}
-                </td>
-                <td class="text-nowrap">{{ d.date_depense.strftime('%d/%m/%Y') if d.date_depense else '—' }}</td>
-                <td>
-                  {% if d.justificatif %}
-                    <a href="{{ url_for('depenses.justificatif_fichier', stored_name=d.justificatif) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" title="Voir le justificatif">
-                      <i class="bi bi-paperclip"></i>
-                    </a>
-                  {% else %}
-                    <span class="text-muted small">—</span>
-                  {% endif %}
-                </td>
-                <td class="text-end fw-semibold text-nowrap">{{ "{:,.2f}".format(d.montant_ttc|float).replace(",", "\u202f").replace(".", ",") }}</td>
-                <td class="js-depense-statut">
-                  {% if d.statut == 'en_attente' %}
-                    <span class="badge bg-warning text-dark">En attente</span>
-                  {% elif d.statut == 'valide' %}
-                    <span class="badge bg-success">Validée</span>
-                  {% else %}
-                    <span class="badge bg-secondary">Rejetée</span>
-                  {% endif %}
-                </td>
-                {% if peut_valider %}
-                  <td class="text-end text-nowrap js-depense-actions">
-                    {% if d.statut == 'en_attente' %}
-                      <button type="button" class="btn btn-sm btn-success js-depense-valider" data-url="{{ url_for('depenses.valider_depense', id=d.id) }}" title="Valider">
-                        <i class="bi bi-check-lg"></i>
-                      </button>
-                      <button type="button" class="btn btn-sm btn-outline-danger js-depense-rejeter" data-url="{{ url_for('depenses.rejeter_depense', id=d.id) }}" title="Rejeter">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    {% else %}
-                      <span class="text-muted small">—</span>
-                    {% endif %}
-                  </td>
-                {% endif %}
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('depenses.index') }}"
+            data-form="#depensesFiltersForm"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if depenses %}
+              {% include 'depenses/_depenses_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="{{ 9 if peut_valider else 8 }}" class="text-center text-muted py-5">
@@ -280,41 +227,12 @@
                   </div>
                 </td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
-      {% if pagination.total %}
-        <div class="card-footer bg-transparent border-0 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 border-top">
-          <span class="small text-muted mb-0">
-            Affichage {{ ((pagination.page - 1) * pagination.per_page) + 1 }}
-            – {{ [pagination.page * pagination.per_page, pagination.total]|min }}
-            sur {{ pagination.total }}
-          </span>
-          {% if pagination.pages > 1 %}
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('depenses.index', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}" aria-label="Page précédente">
-                <i class="bi bi-chevron-left"></i>
-              </a>
-            </li>
-            {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
-              {% if p %}
-                <li class="page-item {% if p == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('depenses.index', page=p, **filtres_url) }}">{{ p }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('depenses.index', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}" aria-label="Page suivante">
-                <i class="bi bi-chevron-right"></i>
-              </a>
-            </li>
-          </ul>
-          {% endif %}
-        </div>
+      {% if depenses and pagination.has_next %}
+        {% include 'partials/_infinite_sentinel.html' %}
       {% endif %}
     </div>
   </div>

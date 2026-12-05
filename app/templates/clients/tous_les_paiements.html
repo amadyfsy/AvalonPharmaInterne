@@ -54,7 +54,7 @@
 
   <div class="card shadow-sm border-0 mb-3 clients-card-accent">
     <div class="card-body py-3">
-      <form method="get" action="{{ url_for('clients.tous_les_paiements') }}" class="row g-2 align-items-end">
+      <form id="paiementsFiltersForm" method="get" action="{{ url_for('clients.tous_les_paiements') }}" class="row g-2 align-items-end">
         <div class="col-12 col-lg-4">
           <label class="form-label small text-muted mb-1" for="qPaiement">Recherche</label>
           <div class="input-group">
@@ -127,15 +127,11 @@
     </div>
   </div>
 
-  <div class="card shadow-sm clients-card-accent">
+  <div class="card shadow-sm clients-card-accent" data-infinite-root>
     <div class="card-header border-0 pt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h2 class="h6 mb-0"><i class="bi bi-receipt me-2 text-primary"></i>Historique des paiements</h2>
       <span class="badge bg-secondary bg-opacity-25 text-dark">
-        {% if pagination.pages > 1 %}
-          Page {{ pagination.page }}/{{ pagination.pages }} · {{ nb_paiements }} paiement(s)
-        {% else %}
-          {{ nb_paiements }} paiement(s)
-        {% endif %}
+        {{ nb_paiements }} paiement(s){% if nb_paiements %} · chargement au défilement (20){% endif %}
       </span>
     </div>
     <div class="card-body p-0">
@@ -152,55 +148,15 @@
               <th class="text-end pe-3" style="width:110px;"></th>
             </tr>
           </thead>
-          <tbody>
-            {% for p in paiements %}
-              <tr>
-                <td class="text-nowrap">{{ p.date_paiement.strftime('%d/%m/%Y') if p.date_paiement else '—' }}</td>
-                <td>
-                  <a href="{{ url_for('clients.paiement_detail', reference=p.reference) }}" class="text-decoration-none">
-                    <code class="small">{{ p.reference }}</code>
-                  </a>
-                </td>
-                <td>
-                  {% if p.client %}
-                    <a href="{{ url_for('clients.detail', id=p.client.id) }}" class="fw-medium text-decoration-none">{{ p.client.raison_sociale }}</a>
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td><span class="badge bg-light text-dark border">{{ mode_labels.get(p.mode_paiement, p.mode_paiement) }}</span></td>
-                <td class="text-end fw-semibold text-nowrap">{{ "{:,.0f}".format(p.montant|float).replace(",", " ") }} FCFA</td>
-                <td class="text-center text-nowrap">
-                  {% if p.justificatif %}
-                    {% set ext = p.justificatif.rsplit('.', 1)[1].lower() if '.' in p.justificatif else '' %}
-                    <div class="btn-group btn-group-sm" role="group">
-                      <button type="button"
-                              class="btn btn-outline-success py-0 px-2 btn-apercu-justificatif"
-                              data-bs-toggle="modal"
-                              data-bs-target="#modalApercuJustificatif"
-                              data-url="{{ url_for('clients.paiement_justificatif_fichier', stored_name=p.justificatif) }}"
-                              data-ref="{{ p.reference }}"
-                              data-type="{{ 'pdf' if ext == 'pdf' else 'image' }}"
-                              title="Voir l'aperçu du justificatif">
-                        <i class="bi {% if ext == 'pdf' %}bi-file-earmark-pdf{% else %}bi-image{% endif %} me-1"></i>Aperçu
-                      </button>
-                      <a href="{{ url_for('clients.paiement_justificatif_fichier', stored_name=p.justificatif) }}"
-                         target="_blank" rel="noopener"
-                         class="btn btn-outline-success py-0 px-1"
-                         title="Ouvrir dans un nouvel onglet">
-                        <i class="bi bi-box-arrow-up-right"></i>
-                      </a>
-                    </div>
-                  {% else %}
-                    <span class="badge text-bg-light text-muted border">Aucun</span>
-                  {% endif %}
-                </td>
-                <td class="text-end pe-3 text-nowrap">
-                  <a href="{{ url_for('clients.paiement_detail', reference=p.reference) }}" class="btn btn-sm btn-outline-primary">
-                    <i class="bi bi-eye me-1"></i>Détail
-                  </a>
-                </td>
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('clients.tous_les_paiements') }}"
+            data-form="#paiementsFiltersForm"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if paiements %}
+              {% include 'clients/_paiements_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="7" class="text-center text-muted py-5">
@@ -212,39 +168,12 @@
                   {% endif %}
                 </td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
-      {% if pagination.pages > 1 %}
-        <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-top" aria-label="Pagination paiements">
-          <span class="small text-muted mb-0">
-            Affichage {{ ((pagination.page - 1) * pagination.per_page) + 1 }}
-            – {{ [pagination.page * pagination.per_page, pagination.total]|min }}
-            sur {{ pagination.total }}
-          </span>
-          <ul class="pagination pagination-sm mb-0">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('clients.tous_les_paiements', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}" aria-label="Page précédente">
-                <i class="bi bi-chevron-left"></i>
-              </a>
-            </li>
-            {% for pnum in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
-              {% if pnum %}
-                <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('clients.tous_les_paiements', page=pnum, **filtres_url) }}">{{ pnum }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('clients.tous_les_paiements', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}" aria-label="Page suivante">
-                <i class="bi bi-chevron-right"></i>
-              </a>
-            </li>
-          </ul>
-        </nav>
+      {% if paiements and pagination.has_next %}
+        {% include 'partials/_infinite_sentinel.html' %}
       {% endif %}
     </div>
   </div>

@@ -1,0 +1,11 @@
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for log in logs %}
+  <tr>
+    <td class="text-nowrap small">{{ log.timestamp.strftime('%d/%m/%Y %H:%M') if log.timestamp else '—' }}</td>
+    <td class="small">{{ log.user.email if log.user else '—' }}</td>
+    <td><span class="badge text-bg-secondary">{{ log.action }}</span></td>
+    <td class="small">{{ log.module }}</td>
+    <td class="small">{{ log.entite }}{% if log.entite_id %} #{{ log.entite_id }}{% endif %}</td>
+    <td class="small text-muted">{{ log.ip_address or '—' }}</td>
+  </tr>
+{% endfor %}

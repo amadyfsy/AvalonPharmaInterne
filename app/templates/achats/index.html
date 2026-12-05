@@ -55,7 +55,7 @@
           <strong>{{ pagination.total }}</strong> commande(s)
           {% if q %} pour « {{ q }} »{% endif %}
           {% if statut_filtre %} · statut : {{ libelle_statut_commande(statut_filtre) }}{% endif %}
-          {% if pagination.pages > 1 %} · page {{ pagination.page }}/{{ pagination.pages }}{% endif %}
+          <span class="text-muted"> · chargement au défilement (20)</span>
         {% else %}
           Aucune commande ne correspond aux critères.
         {% endif %}
@@ -63,7 +63,7 @@
     </div>
   </div>
 
-  <div class="card shadow-sm">
+  <div class="card shadow-sm" data-infinite-root>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -77,44 +77,15 @@
               <th class="text-end" style="min-width: 200px;">Actions</th>
             </tr>
           </thead>
-          <tbody>
-            {% for c in commandes %}
-              <tr>
-                <td><strong>{{ c.numero }}</strong></td>
-                <td>{{ c.fournisseur.raison_sociale if c.fournisseur else '—' }}</td>
-                <td>{{ c.date_commande.strftime('%d/%m/%Y') if c.date_commande else '—' }}</td>
-                <td>
-                  {% set cls = {
-                    'brouillon': 'secondary',
-                    'envoyee': 'primary',
-                    'partiellement_recue': 'warning',
-                    'recue': 'success',
-                    'annulee': 'danger'
-                  } %}
-                  <span class="badge bg-{{ cls.get(c.statut, 'secondary') }}">
-                    {{ libelle_statut_commande(c.statut) }}
-                  </span>
-                </td>
-                <td class="text-end">{{ c.total_ttc }} FCFA</td>
-                <td class="text-end">
-                  <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
-                    <a href="{{ url_for('achats.detail_commande', id=c.id) }}" class="btn btn-sm btn-outline-primary" title="Voir la commande">
-                      <i class="bi bi-eye"></i>
-                    </a>
-                    {% if c.statut != 'recue' and c.statut != 'annulee' %}
-                      <a href="{{ url_for('achats.modifier_commande', id=c.id) }}" class="btn btn-sm btn-outline-secondary" title="Modifier">
-                        <i class="bi bi-pencil"></i>
-                      </a>
-                      <form method="post" action="{{ url_for('achats.recevoir_commande', id=c.id) }}" class="d-inline"
-                            onsubmit="return confirm('Réceptionner ? Les quantités seront ajoutées au stock (lots + mouvements).');">
-                        <button type="submit" class="btn btn-sm btn-outline-success" title="Réceptionner">
-                          <i class="bi bi-box-arrow-in-down"></i>
-                        </button>
-                      </form>
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
+          <tbody
+            data-infinite-scroll
+            data-endpoint="{{ url_for('achats.index') }}"
+            data-form="#commandesFiltersForm"
+            data-page="{{ pagination.page }}"
+            data-has-next="{{ '1' if pagination.has_next else '0' }}"
+            data-page-size="20">
+            {% if commandes %}
+              {% include 'achats/_commandes_rows.html' %}
             {% else %}
               <tr>
                 <td colspan="6" class="text-center text-muted py-5">
@@ -122,33 +93,13 @@
                   <a href="{{ url_for('achats.approvisionnement') }}">Créer une commande</a>
                 </td>
               </tr>
-            {% endfor %}
+            {% endif %}
           </tbody>
         </table>
       </div>
     </div>
-    {% if pagination.pages > 1 %}
-      <div class="card-footer bg-body">
-        <nav aria-label="Pagination commandes">
-          <ul class="pagination pagination-sm mb-0 justify-content-center">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('achats.index', page=pagination.prev_num, **filtres_url) if pagination.has_prev else '#' }}">Précédent</a>
-            </li>
-            {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
-              {% if p %}
-                <li class="page-item {% if p == pagination.page %}active{% endif %}">
-                  <a class="page-link" href="{{ url_for('achats.index', page=p, **filtres_url) }}">{{ p }}</a>
-                </li>
-              {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
-              {% endif %}
-            {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-              <a class="page-link" href="{{ url_for('achats.index', page=pagination.next_num, **filtres_url) if pagination.has_next else '#' }}">Suivant</a>
-            </li>
-          </ul>
-        </nav>
-      </div>
+    {% if commandes and pagination.has_next %}
+      {% include 'partials/_infinite_sentinel.html' %}
     {% endif %}
   </div>
 {% endblock %}
