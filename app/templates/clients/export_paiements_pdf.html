@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <title>{{ titre_general or 'Tableau des paiements' }}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm 10mm; }
-    body { font-family: "Times New Roman", Times, serif; font-size: 10px; color: #212529; margin: 0; }
-    .banner { width: 100%; margin-bottom: 10px; border-collapse: collapse; }
+    @page { size: A4 landscape; margin: 10mm 8mm; }
+    body { font-family: "Times New Roman", Times, serif; font-size: 9px; color: #212529; margin: 0; }
+
+    .banner { width: 100%; margin-bottom: 8px; border-collapse: collapse; }
     .banner td { border: none; vertical-align: middle; padding: 0; }
     .logo { max-height: 44px; max-width: 120px; }
     .banner-text { text-align: right; }
@@ -14,19 +15,55 @@
       font-size: 13px; font-weight: bold; margin: 0 0 2px; color: #721818; text-align: right;
     }
     .meta { font-size: 9px; margin: 0; color: #6c757d; text-align: right; }
-    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
+
+    .period-title {
+      font-size: 11px; font-weight: bold; color: #721818; margin: 0 0 8px;
+      padding: 6px 8px; background: #b0dbdd; border: 1px solid #721818; text-align: center;
+    }
+
+    .kpi { width: 100%; border-collapse: collapse; margin: 0 0 10px; table-layout: fixed; }
+    .kpi td {
+      border: 1px solid #5a1218; padding: 6px 8px; vertical-align: middle; width: 33.33%;
+      background: #f8fafb;
+    }
+    .kpi .kpi-label {
+      display: block; font-size: 8px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: #6c757d; font-weight: bold; margin-bottom: 2px;
+    }
+    .kpi .kpi-value {
+      display: block; font-size: 12px; font-weight: bold; color: #721818;
+    }
+    .kpi .kpi-value.ok { color: #157347; }
+
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5px; }
     table.data th, table.data td {
       border: 1px solid #5a1218; padding: 4px 5px; vertical-align: middle;
+      word-wrap: break-word; overflow-wrap: break-word;
     }
     table.data th {
-      background: #721818; color: #fff; font-weight: bold; text-align: center; font-size: 8.5px;
+      background: #721818; color: #fff; font-weight: bold; text-align: center; font-size: 8px;
     }
     tr.alt td { background: #eef8f9; }
+    tr.totaux-label td {
+      background: #721818; color: #fff; font-weight: bold; text-align: center; font-size: 8px;
+    }
+    tr.totaux-values td {
+      background: #b0dbdd; font-weight: bold; color: #721818; font-size: 9px;
+    }
     td.num { text-align: right; white-space: nowrap; }
     td.center { text-align: center; }
-    tr.totaux td {
-      background: #b0dbdd; font-weight: bold; color: #721818;
+    td.ref {
+      font-family: "Courier New", Courier, monospace;
+      font-weight: bold; color: #721818; font-size: 8px;
     }
+    td.client { font-weight: bold; }
+    td.mode { text-align: center; white-space: nowrap; }
+    .factures {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 8px; color: #5a1218; line-height: 1.35;
+    }
+    .factures-empty { color: #6c757d; font-style: italic; }
+    .empty { text-align: center; padding: 18px 8px; color: #6c757d; }
   </style>
 </head>
 <body>
@@ -46,38 +83,74 @@
     </tr>
   </table>
 
+  {% if titre_periode %}
+    <p class="period-title">{{ titre_periode }}</p>
+  {% endif %}
+
+  <table class="kpi">
+    <tr>
+      <td>
+        <span class="kpi-label">Paiements</span>
+        <span class="kpi-value">{{ nb_paiements }}</span>
+      </td>
+      <td>
+        <span class="kpi-label">Total encaissé</span>
+        <span class="kpi-value ok">{{ format_fcfa(total) }} FCFA</span>
+      </td>
+      <td>
+        <span class="kpi-label">Clients concernés</span>
+        <span class="kpi-value">{{ nb_clients }}</span>
+      </td>
+    </tr>
+  </table>
+
   <table class="data">
     <thead>
       <tr>
-        <th style="width:10%;">Date</th>
-        <th style="width:14%;">Référence</th>
+        <th style="width:8%;">Date</th>
+        <th style="width:13%;">Référence</th>
         <th style="width:22%;">Client</th>
-        <th style="width:10%;">Mode</th>
-        <th style="width:24%;">Factures liées</th>
+        <th style="width:11%;">Mode</th>
+        <th style="width:32%;">Factures liées</th>
         <th style="width:14%;">Montant</th>
-        <th style="width:6%;">Nb</th>
       </tr>
     </thead>
     <tbody>
       {% for r in rows %}
         <tr class="{% if loop.index is even %}alt{% endif %}">
           <td class="center">{{ r.date_paiement.strftime('%d/%m/%Y') if r.date_paiement else '—' }}</td>
-          <td>{{ r.reference }}</td>
-          <td>{{ r.client.raison_sociale if r.client else '—' }}</td>
-          <td class="center">{{ mode_labels.get(r.mode_paiement, r.mode_paiement or '—') }}</td>
-          <td>{{ r.factures_label or '—' }}</td>
+          <td class="ref">{{ r.reference or '—' }}</td>
+          <td class="client">{{ r.client.raison_sociale if r.client else '—' }}</td>
+          <td class="mode">{{ mode_labels.get(r.mode_paiement, r.mode_paiement or '—') }}</td>
+          <td>
+            {% if r.factures %}
+              <div class="factures">
+                {% for f in r.factures %}
+                  {{ f.numero }}{% if not loop.last %}, {% endif %}
+                {% endfor %}
+              </div>
+            {% else %}
+              <span class="factures-empty">Aucune</span>
+            {% endif %}
+          </td>
           <td class="num">{{ format_fcfa(r.montant) }} FCFA</td>
-          <td class="center">{{ r.nb_factures }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="center">Aucun paiement pour ces critères.</td></tr>
+        <tr>
+          <td colspan="6" class="empty">Aucun paiement pour ces critères.</td>
+        </tr>
       {% endfor %}
+
       {% if rows %}
-        <tr class="totaux">
-          <td colspan="4" class="center">TOTAL — {{ nb_paiements }} paiement(s)</td>
-          <td></td>
+        <tr class="totaux-label">
+          <td colspan="3">TOTAL</td>
+          <td colspan="2">{{ nb_paiements }} paiement(s) · {{ nb_clients }} client(s)</td>
+          <td>Montant encaissé</td>
+        </tr>
+        <tr class="totaux-values">
+          <td colspan="3"></td>
+          <td colspan="2"></td>
           <td class="num">{{ format_fcfa(total) }} FCFA</td>
-          <td></td>
         </tr>
       {% endif %}
     </tbody>

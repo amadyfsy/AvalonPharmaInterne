@@ -654,12 +654,16 @@ def export_tableau_paiements():
             or current_app.config.get('COMPANY_NAME')
             or 'Avalon Pharma'
         )
+        nb_clients_export = len({g.client.id for g in groups if g.client})
+        titre_periode = filtre_label.split(' · export')[0] if filtre_label else 'Paiements'
         html = render_template(
             'clients/export_paiements_pdf.html',
             rows=groups,
             total=total,
             nb_paiements=len(groups),
+            nb_clients=nb_clients_export,
             filtre_label=filtre_label,
+            titre_periode=titre_periode,
             titre_general=f'Tableau des paiements — {company_name}',
             format_fcfa=lambda v: f"{_q2(Decimal(v or 0)):,.0f}".replace(',', ' '),
             mode_labels=MODE_PAIEMENT_LABELS,
