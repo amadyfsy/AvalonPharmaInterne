@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ titre_general or 'Tableau des paiements' }}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm 10mm; }
+    body { font-family: "Times New Roman", Times, serif; font-size: 10px; color: #212529; margin: 0; }
+    .banner { width: 100%; margin-bottom: 10px; border-collapse: collapse; }
+    .banner td { border: none; vertical-align: middle; padding: 0; }
+    .logo { max-height: 44px; max-width: 120px; }
+    .banner-text { text-align: right; }
+    .title-general {
+      font-size: 13px; font-weight: bold; margin: 0 0 2px; color: #721818; text-align: right;
+    }
+    .meta { font-size: 9px; margin: 0; color: #6c757d; text-align: right; }
+    table.data { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
+    table.data th, table.data td {
+      border: 1px solid #5a1218; padding: 4px 5px; vertical-align: middle;
+    }
+    table.data th {
+      background: #721818; color: #fff; font-weight: bold; text-align: center; font-size: 8.5px;
+    }
+    tr.alt td { background: #eef8f9; }
+    td.num { text-align: right; white-space: nowrap; }
+    td.center { text-align: center; }
+    tr.totaux td {
+      background: #b0dbdd; font-weight: bold; color: #721818;
+    }
+  </style>
+</head>
+<body>
+  <table class="banner">
+    <tr>
+      <td style="width:130px;">
+        {% if logo_data_uri %}
+          <img class="logo" src="{{ logo_data_uri }}" alt="Logo">
+        {% else %}
+          <strong style="color:#721818;">{{ company_name }}</strong>
+        {% endif %}
+      </td>
+      <td class="banner-text">
+        <p class="title-general">{{ titre_general }}</p>
+        <p class="meta">{{ filtre_label }} · Généré le {{ genere_le.strftime('%d/%m/%Y à %H:%M') }}</p>
+      </td>
+    </tr>
+  </table>
+
+  <table class="data">
+    <thead>
+      <tr>
+        <th style="width:12%;">Date</th>
+        <th style="width:18%;">Référence</th>
+        <th style="width:28%;">Client</th>
+        <th style="width:14%;">Mode</th>
+        <th style="width:18%;">Montant</th>
+        <th style="width:10%;">Factures</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+        <tr class="{% if loop.index is even %}alt{% endif %}">
+          <td class="center">{{ r.date_paiement.strftime('%d/%m/%Y') if r.date_paiement else '—' }}</td>
+          <td>{{ r.reference }}</td>
+          <td>{{ r.client.raison_sociale if r.client else '—' }}</td>
+          <td class="center">{{ mode_labels.get(r.mode_paiement, r.mode_paiement or '—') }}</td>
+          <td class="num">{{ format_fcfa(r.montant) }} FCFA</td>
+          <td class="center">{{ r.nb_factures }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="center">Aucun paiement pour ces critères.</td></tr>
+      {% endfor %}
+      {% if rows %}
+        <tr class="totaux">
+          <td colspan="3" class="center">TOTAL — {{ nb_paiements }} paiement(s)</td>
+          <td></td>
+          <td class="num">{{ format_fcfa(total) }} FCFA</td>
+          <td></td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</body>
+</html>

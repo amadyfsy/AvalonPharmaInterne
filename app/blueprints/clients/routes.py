@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 from types import SimpleNamespace
@@ -249,6 +250,33 @@ def _parse_date_arg(name: str) -> Optional[date]:
         return None
 
 
+def _parse_annee_paiements_arg() -> tuple[Optional[int], bool]:
+    """Retourne (année|None, annee_explicite).
+
+    - Param absent + pas de filtre date → année en cours (KPI par défaut).
+    - Param vide / 'toutes' / 'all' → toutes les années.
+    """
+    raw = request.args.get('annee')
+    date_filtre = _parse_date_arg('date')
+    date_debut = _parse_date_arg('date_debut')
+    date_fin = _parse_date_arg('date_fin')
+    has_date_range = bool(date_filtre or date_debut or date_fin)
+
+    if raw is None:
+        if has_date_range:
+            return None, False
+        return date.today().year, False
+
+    raw_s = str(raw).strip().lower()
+    if raw_s in ('', 'toutes', 'all'):
+        return None, True
+
+    try:
+        return int(raw_s), True
+    except ValueError:
+        return date.today().year, False
+
+
 @clients_bp.route('/paiements')
 @login_required
 @permission_required('ventes', 'read')
@@ -257,7 +285,7 @@ def tous_les_paiements():
     q = (request.args.get('q') or '').strip()
     mode = (request.args.get('mode') or '').strip().lower()
     client_id = request.args.get('client_id', type=int)
-    annee = request.args.get('annee', type=int)
+    annee, annee_explicite = _parse_annee_paiements_arg()
     mois = request.args.get('mois', type=int)
     page = request.args.get('page', 1, type=int)
     if page < 1:
@@ -282,8 +310,11 @@ def tous_les_paiements():
         .all()
         if y is not None
     ]
+    annee_courante = date.today().year
+    if annee_courante not in annees_dispo:
+        annees_dispo = [annee_courante] + annees_dispo
     if annee and annee not in annees_dispo:
-        annee = None
+        annees_dispo = sorted({*annees_dispo, annee}, reverse=True)
 
     query = PaiementClient.query
 
@@ -387,12 +418,31 @@ def tous_les_paiements():
         filtres_url['date_fin'] = date_fin.isoformat()
     if annee and not date_filtre:
         filtres_url['annee'] = annee
+    elif annee is None and annee_explicite and not date_filtre:
+        filtres_url['annee'] = 'toutes'
     if mois and not date_filtre:
         filtres_url['mois'] = mois
 
     has_filtres = bool(
-        q or mode or client_id or date_filtre or date_debut or date_fin or annee or mois
+        q
+        or mode
+        or client_id
+        or date_filtre
+        or date_debut
+        or date_fin
+        or mois
+        or (annee is not None and annee != annee_courante)
+        or (annee is None and annee_explicite)
     )
+
+    if annee:
+        kpi_periode_label = str(annee)
+    elif date_filtre:
+        kpi_periode_label = date_filtre.strftime('%d/%m/%Y')
+    elif date_debut or date_fin:
+        kpi_periode_label = 'période'
+    else:
+        kpi_periode_label = 'toutes années'
 
     ctx = dict(
         paiements=paiements_page,
@@ -409,6 +459,9 @@ def tous_les_paiements():
         date_debut=date_debut,
         date_fin=date_fin,
         annee_filtre=annee,
+        annee_explicite=annee_explicite,
+        annee_courante=annee_courante,
+        kpi_periode_label=kpi_periode_label,
         mois_filtre=mois,
         annees_dispo=annees_dispo,
         mois_dispo=_MOIS_FILTRE_PAIEMENTS,
@@ -425,6 +478,150 @@ def tous_les_paiements():
         resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
         return resp
     return render_template('clients/tous_les_paiements.html', **ctx)
+
+
+def _filtre_label_export_paiements(annee, mois, client) -> str:
+    parts = []
+    if annee:
+        parts.append(f"année {annee}")
+    if mois:
+        parts.append(dict(_MOIS_FILTRE_PAIEMENTS).get(mois, str(mois)))
+    if client:
+        parts.append(client.raison_sociale)
+    if not parts:
+        return f"Tous les paiements · export du {date.today().strftime('%d/%m/%Y')}"
+    return " · ".join(parts) + f" · export du {date.today().strftime('%d/%m/%Y')}"
+
+
+def _query_paiements_export(annee=None, mois=None, client_id=None, mode=None):
+    query = PaiementClient.query.options(
+        joinedload(PaiementClient.client),
+        joinedload(PaiementClient.facture),
+    )
+    if client_id:
+        query = query.filter(PaiementClient.client_id == client_id)
+    if mode and mode in MODES_PAIEMENT_AUTORISES:
+        query = query.filter(PaiementClient.mode_paiement == mode)
+    if annee:
+        query = query.filter(extract('year', PaiementClient.date_paiement) == annee)
+    if mois:
+        query = query.filter(extract('month', PaiementClient.date_paiement) == mois)
+    return query
+
+
+def _group_paiements_export(lignes):
+    """Une ligne export = un encaissement (référence), montant = somme."""
+    return _grouper_encaissements(lignes)
+
+
+@clients_bp.route('/paiements/export-tableau')
+@login_required
+@permission_required('ventes', 'read')
+def export_tableau_paiements():
+    """Télécharge la liste des paiements (Excel ou PDF)."""
+    annee_raw = request.args.get('annee')
+    mois = request.args.get('mois', type=int)
+    client_id = request.args.get('client_id', type=int)
+    mode = (request.args.get('mode') or '').strip().lower()
+    fmt = (request.args.get('format') or 'xlsx').strip().lower()
+    if fmt not in ('xlsx', 'pdf'):
+        fmt = 'xlsx'
+    if mois is not None and (mois < 1 or mois > 12):
+        mois = None
+    if mode and mode not in MODES_PAIEMENT_AUTORISES:
+        mode = ''
+
+    # Défaut année en cours si le paramètre est absent ; '' / toutes = historique complet
+    if annee_raw is None:
+        annee = date.today().year
+    elif str(annee_raw).strip().lower() in ('', 'toutes', 'all'):
+        annee = None
+    else:
+        try:
+            annee = int(annee_raw)
+        except ValueError:
+            annee = date.today().year
+
+    client = db.session.get(Client, client_id) if client_id else None
+    lignes = (
+        _query_paiements_export(annee=annee, mois=mois, client_id=client_id, mode=mode or None)
+        .order_by(PaiementClient.date_paiement.asc(), PaiementClient.reference.asc(), PaiementClient.id.asc())
+        .all()
+    )
+    groups = _group_paiements_export(lignes)
+    filtre_label = _filtre_label_export_paiements(annee, mois, client)
+
+    parts_name = ['Paiements']
+    if annee:
+        parts_name.append(str(annee))
+    if mois:
+        parts_name.append(f"{mois:02d}")
+    if client:
+        slug = re.sub(r'[^A-Za-z0-9]+', '-', (client.raison_sociale or 'client'))[:24].strip('-')
+        if slug:
+            parts_name.append(slug)
+    filename = '_'.join(parts_name) + f'.{fmt}'
+
+    headers = ['Date', 'Référence', 'Client', 'Mode', 'Montant (FCFA)', 'Nb factures']
+    rows_data = []
+    for g in groups:
+        rows_data.append([
+            g.date_paiement.strftime('%d/%m/%Y') if g.date_paiement else '',
+            g.reference or '',
+            (g.client.raison_sociale if g.client else '') or '',
+            MODE_PAIEMENT_LABELS.get(g.mode_paiement, g.mode_paiement or ''),
+            float(g.montant or 0),
+            int(g.nb_factures or 0),
+        ])
+
+    total = _q2(sum(Decimal(g.montant or 0) for g in groups))
+
+    if fmt == 'pdf':
+        from ...utils.parametres_pdf import get_parametres_documents, logo_data_uri
+        from ...utils.pdf_generator import generate_pdf
+        from flask import current_app
+
+        doc_params = get_parametres_documents()
+        company_name = (
+            (getattr(doc_params, 'raison_sociale', None) or '').strip()
+            or current_app.config.get('COMPANY_NAME')
+            or 'Avalon Pharma'
+        )
+        html = render_template(
+            'clients/export_paiements_pdf.html',
+            rows=groups,
+            total=total,
+            nb_paiements=len(groups),
+            filtre_label=filtre_label,
+            titre_general=f'Tableau des paiements — {company_name}',
+            format_fcfa=lambda v: f"{_q2(Decimal(v or 0)):,.0f}".replace(',', ' '),
+            mode_labels=MODE_PAIEMENT_LABELS,
+            genere_le=datetime.now(),
+            logo_data_uri=logo_data_uri(),
+            company_name=company_name,
+        )
+        pdf_io = generate_pdf(html)
+        return send_file(
+            pdf_io,
+            download_name=filename,
+            as_attachment=True,
+            mimetype='application/pdf',
+        )
+
+    from ...utils.excel_generator import generate_excel
+
+    sheet = str(annee) if annee else 'Paiements'
+    if mois:
+        sheet = dict(_MOIS_FILTRE_PAIEMENTS).get(mois, f'Mois {mois}')[:31]
+    # Ligne totaux
+    rows_data.append(['', '', '', 'TOTAL', float(total), len(groups)])
+    excel_io = generate_excel(headers, rows_data, sheet_title=sheet[:31])
+    return send_file(
+        excel_io,
+        download_name=filename,
+        as_attachment=True,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
 
 
 @clients_bp.route('/<int:id>/paiements')

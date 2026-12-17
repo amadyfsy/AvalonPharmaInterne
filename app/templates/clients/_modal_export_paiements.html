@@ -1,0 +1,76 @@
+<div class="modal fade" id="modalExportPaiements" tabindex="-1" aria-labelledby="modalExportPaiementsLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header border-0 pb-0">
+        <h5 class="modal-title" id="modalExportPaiementsLabel">
+          <i class="bi bi-table me-2 text-primary"></i>Exporter les paiements
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <form id="formExportPaiements" method="get" action="{{ url_for('clients.export_tableau_paiements') }}" data-no-loader="1" data-download="1">
+        <div class="modal-body">
+          <p class="small text-muted mb-3">
+            Liste des encaissements : date, référence, client, mode, montant et nombre de factures couvertes.
+          </p>
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1" for="exportPayAnnee">Année</label>
+              <select class="form-select" id="exportPayAnnee" name="annee">
+                <option value="">Toutes</option>
+                {% for y in annees_dispo %}
+                  <option value="{{ y }}" {% if annee_filtre == y %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small text-muted mb-1" for="exportPayMois">Mois</label>
+              <select class="form-select" id="exportPayMois" name="mois">
+                <option value="">Tous</option>
+                {% for m, label in mois_dispo %}
+                  <option value="{{ m }}" {% if mois_filtre == m %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1" for="exportPayClient">Client</label>
+              <select class="form-select" id="exportPayClient" name="client_id">
+                <option value="">Tous les clients</option>
+                {% for c in clients %}
+                  <option value="{{ c.id }}" {% if client_id_filtre == c.id %}selected{% endif %}>{{ c.raison_sociale }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted mb-1" for="exportPayMode">Mode</label>
+              <select class="form-select" id="exportPayMode" name="mode">
+                <option value="">Tous</option>
+                {% for code, label in mode_labels.items() %}
+                  <option value="{{ code }}" {% if mode_filtre == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <span class="form-label small text-muted d-block mb-2">Format</span>
+              <div class="btn-group w-100" role="group" aria-label="Format d'export">
+                <input type="radio" class="btn-check" name="format" id="exportPayFmtXlsx" value="xlsx" checked>
+                <label class="btn btn-outline-success" for="exportPayFmtXlsx">
+                  <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                </label>
+                <input type="radio" class="btn-check" name="format" id="exportPayFmtPdf" value="pdf">
+                <label class="btn btn-outline-danger" for="exportPayFmtPdf">
+                  <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-download me-1"></i> Télécharger
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -2,6 +2,23 @@
 
 {% block title %}Paiements — Avalon Pharma{% endblock %}
 
+{% block extra_css %}
+<style>
+  .pay-year-switch { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .pay-year-switch .btn {
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 0.28rem 0.85rem;
+  }
+  .pay-year-switch .btn.active {
+    background: #721818;
+    border-color: #721818;
+    color: #fff;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
   <div class="clients-hero d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
     <div>
@@ -13,12 +30,34 @@
         </ol>
       </nav>
       <h1 class="h4 mb-1 fw-semibold text-white"><i class="bi bi-cash-stack me-2"></i>Paiements</h1>
-      <p class="mb-0 small" style="opacity: .92;">Chaque ligne est un encaissement, pour son montant réel. Les factures couvertes se voient dans le détail.</p>
+      <p class="mb-0 small" style="opacity: .92;">KPI sur l’année sélectionnée · export Excel / PDF disponible.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#modalExportPaiements">
+        <i class="bi bi-download me-1"></i> Exporter
+      </button>
       <a href="{{ url_for('clients.index') }}" class="btn btn-outline-light btn-sm">
         <i class="bi bi-people me-1"></i> Clients
       </a>
+    </div>
+  </div>
+
+  {# Switch rapide d’année (KPI) #}
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <span class="small text-muted text-uppercase fw-semibold" style="letter-spacing:.04em;">Année des indicateurs</span>
+      <div class="pay-year-switch mt-1">
+        {% for y in annees_dispo %}
+          <a href="{{ url_for('clients.tous_les_paiements', annee=y, q=q or none, mode=mode_filtre or none, client_id=client_id_filtre or none, mois=mois_filtre or none) }}"
+             class="btn btn-sm btn-outline-secondary {% if annee_filtre == y %}active{% endif %}">
+            {{ y }}{% if y == annee_courante %} <span class="opacity-75">(en cours)</span>{% endif %}
+          </a>
+        {% endfor %}
+        <a href="{{ url_for('clients.tous_les_paiements', annee='toutes', q=q or none, mode=mode_filtre or none, client_id=client_id_filtre or none, mois=mois_filtre or none) }}"
+           class="btn btn-sm btn-outline-secondary {% if annee_filtre is none and annee_explicite %}active{% endif %}">
+          Toutes
+        </a>
+      </div>
     </div>
   </div>
 
@@ -26,7 +65,7 @@
     <div class="col-12 col-md-4">
       <div class="card shadow-sm clients-card-accent">
         <div class="card-body">
-          <div class="text-muted small">Total encaissé (sélection)</div>
+          <div class="text-muted small">Total encaissé · {{ kpi_periode_label }}</div>
           <div class="fs-4 fw-bold text-success">{{ "{:,.0f}".format(total_encaisse|float).replace(",", " ") }} FCFA</div>
           <div class="small text-muted mt-1">Somme des paiements filtrés</div>
         </div>
@@ -35,7 +74,7 @@
     <div class="col-6 col-md-4">
       <div class="card shadow-sm clients-card-accent">
         <div class="card-body">
-          <div class="text-muted small">Nombre de paiements</div>
+          <div class="text-muted small">Nombre de paiements · {{ kpi_periode_label }}</div>
           <div class="fs-4 fw-bold">{{ nb_paiements }}</div>
           <div class="small text-muted mt-1">Encaissement(s), pas les affectations facture</div>
         </div>
@@ -44,7 +83,7 @@
     <div class="col-6 col-md-4">
       <div class="card shadow-sm clients-card-accent">
         <div class="card-body">
-          <div class="text-muted small">Clients concernés</div>
+          <div class="text-muted small">Clients concernés · {{ kpi_periode_label }}</div>
           <div class="fs-4 fw-bold">{{ nb_clients }}</div>
           <div class="small text-muted mt-1">Client(s) dans la sélection</div>
         </div>
@@ -104,7 +143,7 @@
         <div class="col-6 col-md-3 col-lg-2">
           <label class="form-label small text-muted mb-1" for="anneeFiltre">Année</label>
           <select class="form-select" id="anneeFiltre" name="annee">
-            <option value="">Toutes</option>
+            <option value="toutes" {% if annee_filtre is none and annee_explicite %}selected{% endif %}>Toutes</option>
             {% for y in annees_dispo %}
               <option value="{{ y }}" {% if annee_filtre == y %}selected{% endif %}>{{ y }}</option>
             {% endfor %}
@@ -115,13 +154,13 @@
             <i class="bi bi-funnel me-1"></i> Filtrer
           </button>
           {% if has_filtres %}
-            <a href="{{ url_for('clients.tous_les_paiements') }}" class="btn btn-outline-secondary" title="Réinitialiser">
+            <a href="{{ url_for('clients.tous_les_paiements', annee=annee_courante) }}" class="btn btn-outline-secondary" title="Réinitialiser sur l’année en cours">
               <i class="bi bi-x-lg me-1"></i> Réinitialiser
             </a>
           {% endif %}
         </div>
         <div class="col-12">
-          <p class="form-text mb-0">Une date exacte ignore le mois, l’année et la période. Sinon, combinez client, mois, année et/ou Du–Au.</p>
+          <p class="form-text mb-0">Par défaut : année en cours. Une date exacte ignore le mois / l’année. Utilisez « Toutes » pour l’historique complet.</p>
         </div>
       </form>
     </div>
@@ -131,7 +170,7 @@
     <div class="card-header border-0 pt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h2 class="h6 mb-0"><i class="bi bi-receipt me-2 text-primary"></i>Historique des paiements</h2>
       <span class="badge bg-secondary bg-opacity-25 text-dark">
-        {{ nb_paiements }} paiement(s){% if nb_paiements %} · chargement au défilement (20){% endif %}
+        {{ nb_paiements }} paiement(s){% if nb_paiements %} · {{ kpi_periode_label }} · scroll (20){% endif %}
       </span>
     </div>
     <div class="card-body p-0">
@@ -162,9 +201,9 @@
                 <td colspan="7" class="text-center text-muted py-5">
                   {% if has_filtres %}
                     Aucun paiement trouvé avec les critères sélectionnés.
-                    <div class="mt-2"><a href="{{ url_for('clients.tous_les_paiements') }}">Voir tout l’historique</a></div>
+                    <div class="mt-2"><a href="{{ url_for('clients.tous_les_paiements', annee=annee_courante) }}">Voir l’année en cours</a></div>
                   {% else %}
-                    Aucun paiement enregistré pour le moment.
+                    Aucun paiement enregistré pour {{ kpi_periode_label }}.
                   {% endif %}
                 </td>
               </tr>
@@ -179,4 +218,30 @@
   </div>
 
   {% include "includes/modal_apercu_justificatif.html" %}
+  {% include "clients/_modal_export_paiements.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var modal = document.getElementById('modalExportPaiements');
+    if (!modal) return;
+    modal.addEventListener('show.bs.modal', function () {
+      var map = [
+        ['anneeFiltre', 'exportPayAnnee'],
+        ['moisFiltre', 'exportPayMois'],
+        ['clientFiltre', 'exportPayClient'],
+        ['modeFiltre', 'exportPayMode']
+      ];
+      map.forEach(function (pair) {
+        var src = document.getElementById(pair[0]);
+        var dst = document.getElementById(pair[1]);
+        if (!src || !dst) return;
+        var v = src.value;
+        if (v === 'toutes') v = '';
+        dst.value = v || '';
+      });
+    });
+  })();
+</script>
 {% endblock %}
