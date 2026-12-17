@@ -62,16 +62,29 @@
     td.num { text-align: right; white-space: nowrap; }
     td.center { text-align: center; }
     td.facture { text-align: center; font-weight: bold; color: #721818; }
-    .synthese { margin-bottom: 12px; }
-    .synthese h2 {
-      font-size: 11px;
-      color: #721818;
-      margin: 0 0 8px;
-      padding: 6px 8px;
-      background: #b0dbdd;
-      border: 1px solid #721818;
-      text-align: center;
+    .period-title {
+      font-size: 11px; font-weight: bold; color: #721818; margin: 0 0 8px;
+      padding: 6px 8px; background: #b0dbdd; border: 1px solid #721818; text-align: center;
     }
+    .kpi { width: 100%; border-collapse: collapse; margin: 0 0 10px; table-layout: fixed; }
+    .kpi td {
+      border: 1px solid #5a1218; padding: 6px 8px; vertical-align: middle; background: #f8fafb;
+    }
+    .kpi .kpi-label {
+      display: block; font-size: 8px; text-transform: uppercase; letter-spacing: 0.04em;
+      color: #6c757d; font-weight: bold; margin-bottom: 2px;
+    }
+    .kpi .kpi-value { display: block; font-size: 11px; font-weight: bold; color: #721818; }
+    .kpi .kpi-value.ok { color: #157347; }
+    .kpi .kpi-value.warn { color: #b02a37; }
+    .syn-intro { font-size: 9px; color: #6c757d; margin: 0 0 8px; text-align: center; }
+    .syn-bar-wrap {
+      height: 7px; background: #e9ecef; border: 1px solid #ced4da;
+      border-radius: 3px; overflow: hidden; margin-top: 3px;
+    }
+    .syn-bar { height: 100%; background: #721818; border-radius: 2px; }
+    .syn-period { font-weight: bold; }
+    .syn-part { font-size: 8px; font-weight: bold; color: #721818; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -151,39 +164,82 @@
   {% endmacro %}
 
   {% if sections and sections|length > 1 %}
+    {% set grand_ca = totaux_global.chiffre_affaires if totaux_global else 0 %}
+    {% set grand_reste = totaux_global.reste_a_payer if totaux_global else 0 %}
+    {% set grand_nb = totaux_global.nb_factures if totaux_global else 0 %}
+    {% set nb_mois = sections|length %}
     <div class="section">
       {{ banner() }}
-      <div class="synthese">
-        <h2>Synthèse par mois</h2>
-        <table class="data">
-          <thead>
-            <tr>
-              <th style="width:40%;">Période</th>
-              <th style="width:15%;">Nb factures</th>
-              <th style="width:22%;">Chiffre d'affaires</th>
-              <th style="width:23%;">Reste à payer</th>
+      <p class="period-title">Synthèse par mois</p>
+      <p class="syn-intro">Répartition du CA et du reste à payer · {{ nb_mois }} mois · hors factures annulées</p>
+      <table class="kpi">
+        <tr>
+          <td style="width:25%;">
+            <span class="kpi-label">Mois couverts</span>
+            <span class="kpi-value">{{ nb_mois }}</span>
+          </td>
+          <td style="width:25%;">
+            <span class="kpi-label">Factures</span>
+            <span class="kpi-value">{{ grand_nb }}</span>
+          </td>
+          <td style="width:25%;">
+            <span class="kpi-label">CA total</span>
+            <span class="kpi-value ok">{{ format_fcfa(grand_ca) }} FCFA</span>
+          </td>
+          <td style="width:25%;">
+            <span class="kpi-label">Reste à payer</span>
+            <span class="kpi-value warn">{{ format_fcfa(grand_reste) }} FCFA</span>
+          </td>
+        </tr>
+      </table>
+      <table class="data">
+        <thead>
+          <tr>
+            <th style="width:22%;">Période</th>
+            <th style="width:8%;">Nb</th>
+            <th style="width:18%;">Chiffre d'affaires</th>
+            <th style="width:18%;">Reste à payer</th>
+            <th style="width:10%;">Part CA</th>
+            <th style="width:24%;">Répartition CA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for section in sections %}
+            {% set ca = section.totaux.chiffre_affaires or 0 %}
+            {% set reste = section.totaux.reste_a_payer or 0 %}
+            {% set nb = section.totaux.nb_factures or 0 %}
+            {% set part = ((ca / grand_ca) * 100) if grand_ca else 0 %}
+            <tr class="{% if loop.index0 % 2 %}alt{% endif %}">
+              <td><div class="syn-period">{{ section.title }}</div></td>
+              <td class="center">{{ nb }}</td>
+              <td class="num">{{ format_fcfa(ca) }} FCFA</td>
+              <td class="num">{{ format_fcfa(reste) }} FCFA</td>
+              <td class="center"><span class="syn-part">{{ '%.1f'|format(part) }} %</span></td>
+              <td>
+                <div class="syn-bar-wrap">
+                  <div class="syn-bar" style="width: {{ '%.1f'|format(part) }}%;"></div>
+                </div>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {% for section in sections %}
-              <tr class="{% if loop.index0 % 2 %}alt{% endif %}">
-                <td>{{ section.title }}</td>
-                <td class="center">{{ section.totaux.nb_factures }}</td>
-                <td class="num">{{ format_fcfa(section.totaux.chiffre_affaires) }}</td>
-                <td class="num">{{ format_fcfa(section.totaux.reste_a_payer) }}</td>
-              </tr>
-            {% endfor %}
-            {% if totaux_global %}
-            <tr class="totaux-values">
-              <td><strong>TOTAL</strong></td>
-              <td class="center">{{ totaux_global.nb_factures }}</td>
-              <td class="num">{{ format_fcfa(totaux_global.chiffre_affaires) }}</td>
-              <td class="num">{{ format_fcfa(totaux_global.reste_a_payer) }}</td>
-            </tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
+          {% endfor %}
+          <tr class="totaux-label">
+            <td>TOTAL GÉNÉRAL</td>
+            <td>{{ grand_nb }}</td>
+            <td>CA</td>
+            <td>Reste</td>
+            <td>100 %</td>
+            <td></td>
+          </tr>
+          <tr class="totaux-values">
+            <td></td>
+            <td class="center">{{ grand_nb }}</td>
+            <td class="num">{{ format_fcfa(grand_ca) }} FCFA</td>
+            <td class="num">{{ format_fcfa(grand_reste) }} FCFA</td>
+            <td class="center">100 %</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     {% for section in sections %}
       <div class="section">
