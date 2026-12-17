@@ -201,7 +201,7 @@ def build_depense_sections_by_month(
     if annee is None:
         annee = infer_annee_from_depenses(deps_list)
     sections: list[dict] = []
-    grand = {"total": 0.0, "nb_depenses": 0}
+    grand = {"total": 0.0, "nb_depenses": 0, "nb_mois": 0, "moyenne": 0.0}
     for mois_num, facts in group_depenses_by_month(deps_list).items():
         y = annee or infer_annee_from_depenses(facts)
         title = titre_periode_mois(mois_num, y) if mois_num else "Sans date"
@@ -217,6 +217,14 @@ def build_depense_sections_by_month(
                 "totaux": tot,
             }
         )
+    grand["nb_mois"] = len(sections)
+    if grand["nb_mois"]:
+        grand["moyenne"] = grand["total"] / grand["nb_mois"]
+    # Part du total par mois (pour la page synthèse PDF)
+    total_g = grand["total"] or 0.0
+    for section in sections:
+        t = float(section["totaux"].get("total") or 0)
+        section["part_pct"] = round((t / total_g) * 100, 1) if total_g else 0.0
     return sections, grand
 
 
@@ -416,15 +424,15 @@ def _write_synthese_sheet(
 
     ws["A1"] = titre_general or f"Tableau des dépenses — {company_name}"
     ws["A1"].font = _font(bold=True, size=14, color=COLOR_BURGUNDY)
-    ws.merge_cells("A1:E1")
+    ws.merge_cells("A1:C1")
     ws["A2"] = "Synthèse par mois"
     ws["A2"].font = _font(bold=True, size=12, color=COLOR_BURGUNDY)
-    ws.merge_cells("A2:E2")
+    ws.merge_cells("A2:C2")
     ws["A3"] = filtre_label or f"Export du {date.today().strftime('%d/%m/%Y')}"
     ws["A3"].font = _font(size=11, color=COLOR_MUTED)
-    ws.merge_cells("A3:E3")
+    ws.merge_cells("A3:C3")
 
-    headers = ("Période", "Nb dépenses", "Montant total", "Part %", "Moyenne / dépense")
+    headers = ("Période", "Nb dépenses", "Montant total")
     for col, title in enumerate(headers, 1):
         cell = ws.cell(row=5, column=col, value=title)
         cell.fill = header_fill
@@ -432,51 +440,39 @@ def _write_synthese_sheet(
         cell.alignment = center
         cell.border = thin
 
-    # Première passe : totaux globaux
+    row = 6
     grand = {"total": 0.0, "nb_depenses": 0}
-    month_rows: list[tuple] = []
-    for mois_num, facts in groups.items():
+    for idx, (mois_num, facts) in enumerate(groups.items()):
         tot = compute_totaux(facts)
         grand["total"] += tot["total"]
         grand["nb_depenses"] += tot["nb_depenses"]
         y = annee or infer_annee_from_depenses(facts)
         label = titre_periode_mois(mois_num, y) if mois_num else "Sans date"
-        month_rows.append((label, tot["nb_depenses"], tot["total"]))
-
-    row = 6
-    for idx, (label, nb, total) in enumerate(month_rows):
-        part = (total / grand["total"] * 100.0) if grand["total"] else 0.0
-        moyenne = (total / nb) if nb else 0.0
-        values = (label, nb, total, round(part, 1), moyenne)
+        values = (label, tot["nb_depenses"], tot["total"])
         for c, val in enumerate(values, 1):
             cell = ws.cell(row=row, column=c, value=val)
             cell.border = thin
             cell.font = _font(color=COLOR_INK)
             if idx % 2 == 1:
                 cell.fill = alt_fill
-            cell.alignment = left if c == 1 else (center if c in (2, 4) else right)
-            if c in (3, 5):
+            cell.alignment = left if c == 1 else (center if c == 2 else right)
+            if c == 3:
                 cell.number_format = "#,##0"
-            if c == 4:
-                cell.number_format = '0.0" %"'
         row += 1
 
-    moy_globale = (grand["total"] / grand["nb_depenses"]) if grand["nb_depenses"] else 0.0
     for c, val in enumerate(
-        ("TOTAL", grand["nb_depenses"], grand["total"], 100.0, moy_globale),
+        ("TOTAL", grand["nb_depenses"], grand["total"]),
         1,
     ):
         cell = ws.cell(row=row, column=c, value=val)
         cell.border = thin
         cell.font = _font(bold=True, color=COLOR_BURGUNDY)
         cell.fill = total_fill
-        cell.alignment = center if c in (1, 2, 4) else right
-        if c in (3, 5):
+        cell.alignment = center if c <= 2 else right
+        if c == 3:
             cell.number_format = "#,##0"
-        if c == 4:
-            cell.number_format = '0.0" %"'
 
-    for i, w in enumerate((36, 14, 18, 12, 18), 1):
+    for i, w in enumerate((42, 14, 22), 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
 
