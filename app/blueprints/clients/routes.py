@@ -383,6 +383,42 @@ def tous_les_paiements():
         if client_ids
         else {}
     )
+
+    # Factures liées par référence d'encaissement (n° + id pour liens)
+    refs_page = [row.reference for row in pagination.items if row.reference]
+    factures_par_ref: dict[str, list] = {ref: [] for ref in refs_page}
+    if refs_page:
+        facture_rows = (
+            db.session.query(
+                PaiementClient.reference,
+                Facture.id,
+                Facture.numero,
+                PaiementClient.montant,
+            )
+            .join(Facture, Facture.id == PaiementClient.facture_id)
+            .filter(PaiementClient.reference.in_(refs_page))
+            .order_by(Facture.numero.asc(), PaiementClient.id.asc())
+            .all()
+        )
+        seen = set()
+        for ref, fid, numero, part in facture_rows:
+            key = (ref, fid)
+            if key in seen:
+                # Même facture peut avoir plusieurs lignes de répartition → agrège
+                for item in factures_par_ref[ref]:
+                    if item.id == fid:
+                        item.montant = _q2(Decimal(item.montant or 0) + Decimal(part or 0))
+                        break
+                continue
+            seen.add(key)
+            factures_par_ref.setdefault(ref, []).append(
+                SimpleNamespace(
+                    id=fid,
+                    numero=numero or '—',
+                    montant=_q2(Decimal(part or 0)),
+                )
+            )
+
     paiements_page = [
         SimpleNamespace(
             reference=row.reference,
@@ -392,6 +428,7 @@ def tous_les_paiements():
             montant=row.montant,
             justificatif=row.justificatif,
             nb_factures=int(row.nb_factures or 0),
+            factures=factures_par_ref.get(row.reference) or [],
         )
         for row in pagination.items
     ]
@@ -510,8 +547,29 @@ def _query_paiements_export(annee=None, mois=None, client_id=None, mode=None):
 
 
 def _group_paiements_export(lignes):
-    """Une ligne export = un encaissement (référence), montant = somme."""
-    return _grouper_encaissements(lignes)
+    """Une ligne export = un encaissement (référence), montant = somme + factures."""
+    groups = _grouper_encaissements(lignes)
+    by_ref: dict[str, list] = {}
+    for p in lignes:
+        if not p.reference or not p.facture:
+            continue
+        lst = by_ref.setdefault(p.reference, [])
+        existing = next((x for x in lst if x.id == p.facture.id), None)
+        if existing:
+            existing.montant = _q2(Decimal(existing.montant or 0) + Decimal(p.montant or 0))
+        else:
+            lst.append(
+                SimpleNamespace(
+                    id=p.facture.id,
+                    numero=p.facture.numero or '—',
+                    montant=_q2(Decimal(p.montant or 0)),
+                )
+            )
+    for g in groups:
+        facts = by_ref.get(g.reference) or []
+        g.factures = facts
+        g.factures_label = ', '.join(f.numero for f in facts) if facts else '—'
+    return groups
 
 
 @clients_bp.route('/paiements/export-tableau')
@@ -562,7 +620,15 @@ def export_tableau_paiements():
             parts_name.append(slug)
     filename = '_'.join(parts_name) + f'.{fmt}'
 
-    headers = ['Date', 'Référence', 'Client', 'Mode', 'Montant (FCFA)', 'Nb factures']
+    headers = [
+        'Date',
+        'Référence',
+        'Client',
+        'Mode',
+        'Factures liées',
+        'Montant (FCFA)',
+        'Nb factures',
+    ]
     rows_data = []
     for g in groups:
         rows_data.append([
@@ -570,6 +636,7 @@ def export_tableau_paiements():
             g.reference or '',
             (g.client.raison_sociale if g.client else '') or '',
             MODE_PAIEMENT_LABELS.get(g.mode_paiement, g.mode_paiement or ''),
+            getattr(g, 'factures_label', '') or '—',
             float(g.montant or 0),
             int(g.nb_factures or 0),
         ])
@@ -614,7 +681,7 @@ def export_tableau_paiements():
     if mois:
         sheet = dict(_MOIS_FILTRE_PAIEMENTS).get(mois, f'Mois {mois}')[:31]
     # Ligne totaux
-    rows_data.append(['', '', '', 'TOTAL', float(total), len(groups)])
+    rows_data.append(['', '', '', 'TOTAL', '', float(total), len(groups)])
     excel_io = generate_excel(headers, rows_data, sheet_title=sheet[:31])
     return send_file(
         excel_io,

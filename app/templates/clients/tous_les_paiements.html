@@ -16,6 +16,97 @@
     border-color: #721818;
     color: #fff;
   }
+  .pay-table thead th {
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6c757d;
+    font-weight: 600;
+    border-bottom-width: 1px;
+    white-space: nowrap;
+    background: #f8fafb;
+  }
+  .pay-table tbody td {
+    vertical-align: middle;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+  }
+  .pay-table tbody tr:hover { background: rgba(176, 219, 221, 0.18); }
+  .pay-date {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #212529;
+    white-space: nowrap;
+  }
+  .pay-date-sub {
+    font-size: 0.7rem;
+    color: #adb5bd;
+    text-transform: capitalize;
+  }
+  .pay-ref {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #721818;
+  }
+  .pay-ref:hover { color: #5a1218; text-decoration: underline !important; }
+  .pay-client {
+    font-weight: 600;
+    color: #212529;
+    display: inline-block;
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pay-client:hover { color: #721818; }
+  .pay-mode {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    white-space: nowrap;
+  }
+  .pay-factures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    max-width: 280px;
+  }
+  .pay-facture-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.35rem;
+    background: rgba(114, 24, 24, 0.08);
+    color: #721818;
+    border: 1px solid rgba(114, 24, 24, 0.16);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .pay-facture-chip:hover {
+    background: #721818;
+    color: #fff;
+    border-color: #721818;
+  }
+  .pay-amount {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: #157347;
+    white-space: nowrap;
+    line-height: 1.15;
+  }
+  .pay-amount-unit {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #adb5bd;
+  }
 </style>
 {% endblock %}
 
@@ -175,16 +266,17 @@
     </div>
     <div class="card-body p-0">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table pay-table align-middle mb-0">
+          <thead>
             <tr>
-              <th>Date</th>
-              <th>Référence</th>
+              <th class="ps-3">Date</th>
+              <th>Réf. encaissement</th>
               <th>Client</th>
               <th>Mode</th>
-              <th class="text-end">Montant encaissé</th>
-              <th class="text-center" style="width:140px;">Justificatif</th>
-              <th class="text-end pe-3" style="width:110px;"></th>
+              <th>Factures liées</th>
+              <th class="text-end">Montant</th>
+              <th class="text-center">Justificatif</th>
+              <th class="text-end pe-3" style="width:64px;"></th>
             </tr>
           </thead>
           <tbody
@@ -198,7 +290,7 @@
               {% include 'clients/_paiements_rows.html' %}
             {% else %}
               <tr>
-                <td colspan="7" class="text-center text-muted py-5">
+                <td colspan="8" class="text-center text-muted py-5">
                   {% if has_filtres %}
                     Aucun paiement trouvé avec les critères sélectionnés.
                     <div class="mt-2"><a href="{{ url_for('clients.tous_les_paiements', annee=annee_courante) }}">Voir l’année en cours</a></div>

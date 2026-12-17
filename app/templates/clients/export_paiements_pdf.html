@@ -49,12 +49,13 @@
   <table class="data">
     <thead>
       <tr>
-        <th style="width:12%;">Date</th>
-        <th style="width:18%;">Référence</th>
-        <th style="width:28%;">Client</th>
-        <th style="width:14%;">Mode</th>
-        <th style="width:18%;">Montant</th>
-        <th style="width:10%;">Factures</th>
+        <th style="width:10%;">Date</th>
+        <th style="width:14%;">Référence</th>
+        <th style="width:22%;">Client</th>
+        <th style="width:10%;">Mode</th>
+        <th style="width:24%;">Factures liées</th>
+        <th style="width:14%;">Montant</th>
+        <th style="width:6%;">Nb</th>
       </tr>
     </thead>
     <tbody>
@@ -64,15 +65,16 @@
           <td>{{ r.reference }}</td>
           <td>{{ r.client.raison_sociale if r.client else '—' }}</td>
           <td class="center">{{ mode_labels.get(r.mode_paiement, r.mode_paiement or '—') }}</td>
+          <td>{{ r.factures_label or '—' }}</td>
           <td class="num">{{ format_fcfa(r.montant) }} FCFA</td>
           <td class="center">{{ r.nb_factures }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="center">Aucun paiement pour ces critères.</td></tr>
+        <tr><td colspan="7" class="center">Aucun paiement pour ces critères.</td></tr>
       {% endfor %}
       {% if rows %}
         <tr class="totaux">
-          <td colspan="3" class="center">TOTAL — {{ nb_paiements }} paiement(s)</td>
+          <td colspan="4" class="center">TOTAL — {{ nb_paiements }} paiement(s)</td>
           <td></td>
           <td class="num">{{ format_fcfa(total) }} FCFA</td>
           <td></td>
