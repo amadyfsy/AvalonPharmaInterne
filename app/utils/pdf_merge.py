@@ -1,4 +1,4 @@
-"""Fusion de PDF (facture + BL)."""
+"""Fusion de PDF (facture + avoirs + BL)."""
 
 from __future__ import annotations
 

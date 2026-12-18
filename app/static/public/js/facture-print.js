@@ -19,6 +19,7 @@
   function setModalCopy(mode, docType) {
     var isBl = docType === 'bl';
     var isProforma = docType === 'proforma';
+    var isAvoir = docType === 'avoir';
     var isDl = mode === 'download';
     if (titleEl) {
       if (isBl) {
@@ -29,6 +30,10 @@
         titleEl.innerHTML = isDl
           ? '<i class="bi bi-download me-2 text-primary"></i>Télécharger la proforma'
           : '<i class="bi bi-printer me-2 text-primary"></i>Imprimer la proforma';
+      } else if (isAvoir) {
+        titleEl.innerHTML = isDl
+          ? '<i class="bi bi-download me-2 text-primary"></i>Télécharger l’avoir'
+          : '<i class="bi bi-printer me-2 text-primary"></i>Imprimer l’avoir';
       } else {
         titleEl.innerHTML = isDl
           ? '<i class="bi bi-download me-2 text-primary"></i>Télécharger la facture'
@@ -36,18 +41,18 @@
       }
     }
     if (descEl) {
-      if (isBl || isProforma) {
+      if (isBl || isProforma || isAvoir) {
         descEl.textContent = isDl
           ? 'Choisissez les options du PDF à télécharger.'
           : 'Choisissez les options du document à imprimer.';
       } else {
         descEl.textContent = isDl
-          ? 'Choisissez le contenu du PDF à télécharger.'
-          : 'Choisissez le contenu du document à imprimer.';
+          ? 'Les avoirs liés sont inclus automatiquement dans le PDF.'
+          : 'Les avoirs liés sont inclus automatiquement.';
       }
     }
     if (btnSeul) {
-      if (isBl || isProforma) {
+      if (isBl || isProforma || isAvoir) {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>'
           + (isDl ? 'Télécharger' : 'Continuer');
       } else {
@@ -97,7 +102,7 @@
 
   function handleClick(el, mode) {
     var docType = el.getAttribute('data-doc-type') || 'facture';
-    var hasBl = docType !== 'bl' && el.getAttribute('data-has-bl') === '1';
+    var hasBl = docType === 'facture' && el.getAttribute('data-has-bl') === '1';
     var hasCachet = el.getAttribute('data-has-cachet') === '1';
     var baseUrl = el.getAttribute(mode === 'download' ? 'data-pdf-url' : 'data-print-url')
       || el.getAttribute('href');

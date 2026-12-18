@@ -43,6 +43,7 @@ from ...utils.parametres_pdf import (
 from ...utils.ventes_totaux import document_affiche_tva, montant_document_lettres
 from ...utils.pdf_merge import merge_pdf_bytes
 from ...utils.pdf_documents_reportlab import (
+    build_avoir_pdf_bytesio,
     build_bl_pdf_bytesio,
     build_facture_pdf_bytesio,
     build_proforma_pdf_bytesio,
@@ -1168,6 +1169,7 @@ def avoir_detail(id):
         "ventes/avoir_detail.html",
         avoir=avoir,
         format_fcfa=format_montant_espace,
+        has_cachet=has_cachet(),
     )
 
 
@@ -2380,6 +2382,20 @@ _MOIS_FR_LONG = [
 ]
 
 
+def _avoirs_pour_facture(facture_id: int):
+    """Avoirs liés à une facture, avec client / facture / lignes produit."""
+    return (
+        Avoir.query.options(
+            joinedload(Avoir.client),
+            joinedload(Avoir.facture),
+            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+        )
+        .filter_by(facture_id=facture_id)
+        .order_by(Avoir.date_emission.asc(), Avoir.id.asc())
+        .all()
+    )
+
+
 def _date_lieu_fr(d, lieu: str) -> str:
     if not d:
         return ""
@@ -2417,6 +2433,18 @@ def facture_imprimer(id):
     dp = ctx["doc_params"]
     lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
     inclure_bl = bool(avec_bl and bl)
+    avoirs = _avoirs_pour_facture(id)
+    avoirs_print = []
+    for av in avoirs:
+        av_ctx = _ctx_pdf_vente_ht(av)
+        avoirs_print.append(
+            {
+                "avoir": av,
+                "montant_lettres": av_ctx["montant_lettres"],
+                "affiche_tva": av_ctx["affiche_tva"],
+                "date_signature_fr": _date_lieu_fr(av.date_emission, lieu),
+            }
+        )
 
     return render_template(
         "ventes/facture_impression.html",
@@ -2425,6 +2453,7 @@ def facture_imprimer(id):
         bl=bl if inclure_bl else None,
         avec_bl=inclure_bl,
         avec_cachet=avec_cachet,
+        avoirs_print=avoirs_print,
         date_signature_fr=_date_lieu_fr(facture.date_emission, lieu),
         date_signature_bl_fr=_date_lieu_fr(bl.date_livraison, lieu) if bl else "",
     )
@@ -2538,7 +2567,7 @@ def proforma_pdf(id):
 @login_required
 @permission_required("ventes", "read")
 def facture_pdf(id):
-    """Téléchargement PDF direct — option avec_bl=1 pour joindre le BL."""
+    """Téléchargement PDF — avoirs liés inclus ; option avec_bl=1 pour joindre le BL."""
     avec_bl = _arg_bool("avec_bl")
     avec_cachet = _arg_bool("avec_cachet")
     facture = (
@@ -2560,6 +2589,7 @@ def facture_pdf(id):
             .filter_by(facture_id=id)
             .first()
         )
+    avoirs = _avoirs_pour_facture(id)
 
     ctx = _ctx_pdf_vente_ht(facture)
     dp = ctx["doc_params"]
@@ -2577,15 +2607,33 @@ def facture_pdf(id):
             cachet_path=cachet_path,
             avec_cachet=bool(cachet_path),
         )
-        if bl:
-            bl_io = build_bl_pdf_bytesio(
-                bl,
-                dp,
-                logo_path,
-                cachet_path=cachet_path,
-                avec_cachet=bool(cachet_path),
+        parts = [pdf_io]
+        for av in avoirs:
+            av_ctx = _ctx_pdf_vente_ht(av)
+            parts.append(
+                build_avoir_pdf_bytesio(
+                    av,
+                    dp,
+                    av_ctx["montant_lettres"],
+                    format_montant_espace,
+                    logo_path,
+                    _date_lieu_fr(av.date_emission, lieu),
+                    cachet_path=cachet_path,
+                    avec_cachet=bool(cachet_path),
+                )
             )
-            pdf_io = merge_pdf_bytes(pdf_io, bl_io)
+        if bl:
+            parts.append(
+                build_bl_pdf_bytesio(
+                    bl,
+                    dp,
+                    logo_path,
+                    cachet_path=cachet_path,
+                    avec_cachet=bool(cachet_path),
+                )
+            )
+        if len(parts) > 1:
+            pdf_io = merge_pdf_bytes(*parts)
     except Exception as e:
         current_app.logger.exception("PDF facture ReportLab échoué : %s", e)
         flash(
@@ -2594,13 +2642,68 @@ def facture_pdf(id):
         )
         return redirect(url_for("ventes.facture_detail", id=id))
 
-    prefix = "Facture+BL" if bl else "Facture"
+    prefix_parts = ["Facture"]
+    if avoirs:
+        prefix_parts.append("Avoir" if len(avoirs) == 1 else "Avoirs")
+    if bl:
+        prefix_parts.append("BL")
+    prefix = "+".join(prefix_parts)
     return send_file(
         pdf_io,
         download_name=download_name_document(
             prefix,
             facture.numero,
             facture.client.raison_sociale if facture.client else None,
+        ),
+        as_attachment=True,
+        mimetype="application/pdf",
+    )
+
+
+@ventes_bp.route("/avoirs/<int:id>/pdf")
+@login_required
+@permission_required("ventes", "read")
+def avoir_pdf(id):
+    """Téléchargement PDF d’un avoir."""
+    avec_cachet = _arg_bool("avec_cachet")
+    avoir = (
+        Avoir.query.options(
+            joinedload(Avoir.client),
+            joinedload(Avoir.facture),
+            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+        )
+        .filter_by(id=id)
+        .first_or_404()
+    )
+    ctx = _ctx_pdf_vente_ht(avoir)
+    dp = ctx["doc_params"]
+    lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
+    logo_path = get_logo_filepath()
+    cachet_path = get_cachet_filepath() if avec_cachet else None
+    try:
+        pdf_io = build_avoir_pdf_bytesio(
+            avoir,
+            dp,
+            ctx["montant_lettres"],
+            format_montant_espace,
+            logo_path,
+            _date_lieu_fr(avoir.date_emission, lieu),
+            cachet_path=cachet_path,
+            avec_cachet=bool(cachet_path),
+        )
+    except Exception as e:
+        current_app.logger.exception("PDF avoir ReportLab échoué : %s", e)
+        flash(
+            "Impossible de générer le PDF de l’avoir. Réessayez ou contactez l’administrateur.",
+            "danger",
+        )
+        return redirect(url_for("ventes.avoir_detail", id=id))
+    return send_file(
+        pdf_io,
+        download_name=download_name_document(
+            "Avoir",
+            avoir.numero,
+            avoir.client.raison_sociale if avoir.client else None,
         ),
         as_attachment=True,
         mimetype="application/pdf",

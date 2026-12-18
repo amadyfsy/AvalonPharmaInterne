@@ -63,7 +63,7 @@
          data-has-bl="{{ '1' if bl else '0' }}"
          data-has-cachet="{{ '1' if has_cachet else '0' }}"
          {% if bl %}data-bl-num="{{ bl.numero }}"{% endif %}
-         title="Télécharger la facture PDF">
+         title="Télécharger la facture PDF{% if avoirs %} (avoirs inclus){% endif %}">
         <i class="bi bi-download me-1"></i> Télécharger
       </a>
       <a href="{{ url_for('ventes.facture_imprimer', id=facture.id) }}"

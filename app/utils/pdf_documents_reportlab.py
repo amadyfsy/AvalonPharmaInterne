@@ -1632,3 +1632,389 @@ def build_bl_pdf_bytesio(
     doc.build(story)
     buffer.seek(0)
     return buffer
+
+
+def _avoir_pdf_info_grid(
+    avoir: Any,
+    doc_params: Any,
+    usable_w: float,
+    *,
+    card_label: ParagraphStyle,
+    card_title: ParagraphStyle,
+    card_sub: ParagraphStyle,
+    card_name: ParagraphStyle,
+    card_phone: ParagraphStyle,
+) -> Table:
+    left_rows: list = [
+        [Paragraph("AVOIR", card_label)],
+        [Paragraph(escape(f"N° {avoir.numero}"), card_title)],
+    ]
+    if getattr(avoir, "date_emission", None):
+        left_rows.append(
+            [
+                Paragraph(
+                    escape(f"Émis le {avoir.date_emission.strftime('%d/%m/%Y')}"),
+                    card_sub,
+                )
+            ]
+        )
+    facture = getattr(avoir, "facture", None)
+    if facture and getattr(facture, "numero", None):
+        left_rows.append(
+            [Paragraph(escape(f"Facture N° {facture.numero}"), card_sub)]
+        )
+    left_rows.append([Spacer(1, 1 * mm)])
+    left_rows.append([Paragraph("CLIENT", card_label)])
+    cn = avoir.client.raison_sociale if getattr(avoir, "client", None) else "—"
+    left_rows.append([Paragraph(escape(cn), card_name)])
+    client = getattr(avoir, "client", None)
+    if client and getattr(client, "telephone", None):
+        left_rows.append([Paragraph(escape(f"Tél. {client.telephone}"), card_phone)])
+    motif = (getattr(avoir, "motif", None) or "").strip()
+    if motif:
+        left_rows.append([Paragraph(escape(f"Motif : {motif}"), card_sub)])
+
+    right_rows = _company_info_rows(
+        doc_params,
+        card_label=card_label,
+        card_sub=card_sub,
+    )
+    return _info_cards_side_by_side(left_rows, right_rows, usable_w)
+
+
+def build_avoir_pdf_bytesio(
+    avoir: Any,
+    doc_params: Any,
+    montant_lettres: str,
+    format_fcfa: Callable[[Any], str],
+    logo_path: str | None,
+    date_lieu_fr: str,
+    *,
+    cachet_path: str | None = None,
+    avec_cachet: bool = False,
+) -> io.BytesIO:
+    """Avoir PDF — même en-tête que la facture."""
+    _ensure_fonts()
+    buffer = io.BytesIO()
+    LM = RM = _FACTURE_SIDE_MM * mm
+    TM = _FACTURE_TOP_MM * mm
+    BM = _FACTURE_BOTTOM_MM * mm
+
+    site_web = _resolve_site_web(doc_params)
+    page_info = {"total": 1}
+
+    def on_page(c: Any, d: Any) -> None:
+        _facture_draw_header(c, d, doc_params, logo_path, site_web)
+        c.saveState()
+        c.setFont("Times-Roman", 8)
+        c.setFillColor(_INV_MUTED)
+        c.drawCentredString(A4[0] / 2, 7 * mm, f"Page {d.page} / {page_info['total']}")
+        c.restoreState()
+
+    doc = BaseDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=LM,
+        rightMargin=RM,
+        topMargin=TM,
+        bottomMargin=BM,
+    )
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="normal")
+    doc.addPageTemplates(
+        [
+            PageTemplate(
+                id="Avoir",
+                frames=[frame],
+                onPage=on_page,
+                pagesize=A4,
+            )
+        ]
+    )
+
+    usable_w = A4[0] - LM - RM
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle(
+        "avb",
+        parent=styles["Normal"],
+        fontName="Times-Roman",
+        fontSize=10.5,
+        leading=14,
+        spaceAfter=6,
+        textColor=colors.black,
+    )
+    hdr_l = ParagraphStyle(
+        "avh_l",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=8,
+        leading=10,
+        textColor=colors.white,
+        alignment=TA_LEFT,
+    )
+    hdr_c = ParagraphStyle(
+        "avh_c",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=8,
+        leading=10,
+        textColor=colors.white,
+        alignment=TA_CENTER,
+    )
+    hdr_r = ParagraphStyle(
+        "avh_r",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=8,
+        leading=10,
+        textColor=colors.white,
+        alignment=TA_RIGHT,
+    )
+    c_left = ParagraphStyle("avl", parent=body, fontSize=10, leading=12.5)
+    c_center = ParagraphStyle("avc", parent=body, fontSize=10, leading=12.5, alignment=TA_CENTER)
+    c_right = ParagraphStyle("avr", parent=body, fontSize=10, leading=12.5, alignment=TA_RIGHT)
+    body_amount = ParagraphStyle(
+        "avba",
+        parent=body,
+        fontName="Times-Roman",
+        textColor=colors.HexColor("#164e63"),
+        backColor=colors.HexColor("#ecfeff"),
+        borderPadding=6,
+        leftIndent=4,
+    )
+    card_label = ParagraphStyle(
+        "av_card_lbl",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=6.5,
+        leading=8,
+        textColor=_INV_PRIMARY,
+        spaceAfter=2,
+    )
+    card_title = ParagraphStyle(
+        "av_card_doc",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=10,
+        leading=12,
+        textColor=_INV_INK,
+        spaceAfter=1,
+    )
+    card_sub = ParagraphStyle(
+        "av_card_sub",
+        parent=body,
+        fontSize=8,
+        leading=10,
+        textColor=_INV_MUTED,
+        spaceAfter=3,
+    )
+    card_name = ParagraphStyle(
+        "av_card_name",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=9,
+        leading=11,
+        textColor=_INV_INK,
+        spaceAfter=1,
+    )
+    card_phone = ParagraphStyle(
+        "av_card_phone",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=8,
+        leading=10,
+        textColor=_INV_INK,
+        spaceAfter=1,
+    )
+
+    story: list = []
+
+    def append_info_grid() -> None:
+        story.append(
+            _avoir_pdf_info_grid(
+                avoir,
+                doc_params,
+                usable_w,
+                card_label=card_label,
+                card_title=card_title,
+                card_sub=card_sub,
+                card_name=card_name,
+                card_phone=card_phone,
+            )
+        )
+        story.append(Spacer(1, 4 * mm))
+
+    col_desc = usable_w * 0.48
+    col_q = usable_w * 0.14
+    col_pu = usable_w * 0.19
+    col_mt = usable_w * 0.19
+
+    lignes_sorted = [
+        l
+        for l in sorted(getattr(avoir, "lignes", None) or [], key=lambda x: x.id)
+        if int(getattr(l, "quantite", 0) or 0) > 0
+    ]
+    line_chunks = _chunk_facture_lines(lignes_sorted)
+    needs_break_before_bottom = (
+        len(lignes_sorted) > 0 and len(line_chunks[-1]) > _FACTURE_LINES_PER_PAGE
+    )
+    page_info["total"] = len(line_chunks) + (1 if needs_break_before_bottom else 0)
+
+    for chunk_idx, chunk in enumerate(line_chunks):
+        if chunk_idx > 0:
+            story.append(PageBreak())
+        append_info_grid()
+        story.append(
+            _facture_pdf_lines_table(
+                chunk,
+                col_desc=col_desc,
+                col_q=col_q,
+                col_pu=col_pu,
+                col_mt=col_mt,
+                hdr_l=hdr_l,
+                hdr_c=hdr_c,
+                hdr_r=hdr_r,
+                c_left=c_left,
+                c_center=c_center,
+                c_right=c_right,
+                format_fcfa=format_fcfa,
+            )
+        )
+        story.append(Spacer(1, 4 * mm))
+
+    tva_ok = document_affiche_tva(avoir)
+    tot_lbl = ParagraphStyle(
+        "av_tot_lbl",
+        parent=body,
+        fontSize=9,
+        leading=11,
+        textColor=_INV_MUTED,
+    )
+    tot_val = ParagraphStyle(
+        "av_tot_val",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=9,
+        leading=11,
+        alignment=TA_RIGHT,
+    )
+    tot_grand_l = ParagraphStyle(
+        "av_tot_grand_l",
+        parent=tot_lbl,
+        fontName="Times-Bold",
+        fontSize=10,
+        textColor=colors.white,
+    )
+    tot_grand_r = ParagraphStyle(
+        "av_tot_grand_r",
+        parent=tot_val,
+        fontSize=10,
+        textColor=colors.white,
+    )
+
+    totals_data: list[list] = []
+    if tva_ok:
+        totals_data.append(
+            [
+                Paragraph("Total HT", tot_lbl),
+                _pdf_amount_paragraph(format_fcfa(avoir.total_ht), tot_val),
+            ]
+        )
+        totals_data.append(
+            [
+                Paragraph("TVA", tot_lbl),
+                _pdf_amount_paragraph(format_fcfa(avoir.tva_montant), tot_val),
+            ]
+        )
+        totals_data.append(
+            [
+                Paragraph("Total TTC", tot_grand_l),
+                _pdf_amount_paragraph(format_fcfa(avoir.total_ttc), tot_grand_r),
+            ]
+        )
+    else:
+        totals_data.append(
+            [
+                Paragraph("Total", tot_grand_l),
+                _pdf_amount_paragraph(format_fcfa(avoir.total_ht), tot_grand_r),
+            ]
+        )
+
+    col_tot = usable_w * 0.42
+    totals_tbl = Table(totals_data, colWidths=[col_tot * 0.36, col_tot * 0.64])
+    grand_row = len(totals_data) - 1
+    totals_tbl.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("BOX", (0, 0), (-1, -1), 0.75, _INV_BORDER),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, _INV_BORDER),
+                ("BACKGROUND", (0, grand_row), (-1, grand_row), _INV_PRIMARY),
+            ]
+        )
+    )
+
+    col_words = usable_w * 0.56
+    bottom_tbl = Table(
+        [
+            [
+                Paragraph(
+                    f"Arrêté le présent avoir à la somme de :<br/><b>{escape(montant_lettres)}</b>.",
+                    body_amount,
+                ),
+                totals_tbl,
+            ]
+        ],
+        colWidths=[col_words, col_tot],
+    )
+    bottom_tbl.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (0, 0), 0),
+                ("RIGHTPADDING", (0, 0), (0, 0), 6),
+                ("LEFTPADDING", (1, 0), (1, 0), 6),
+                ("RIGHTPADDING", (1, 0), (1, 0), 0),
+            ]
+        )
+    )
+
+    if needs_break_before_bottom:
+        story.append(PageBreak())
+        append_info_grid()
+
+    story.append(Spacer(1, 2 * mm))
+    story.append(bottom_tbl)
+
+    story.append(Spacer(1, 6 * mm))
+    sig_style = ParagraphStyle("av_sig", parent=body, alignment=TA_CENTER)
+    sig_data = []
+    if date_lieu_fr:
+        sig_data.append([Paragraph(escape(date_lieu_fr), sig_style)])
+    if avec_cachet and cachet_path and os.path.isfile(cachet_path):
+        try:
+            img = Image(cachet_path)
+            img.hAlign = "CENTER"
+            max_w, max_h = 48 * mm, 48 * mm
+            iw, ih = img.imageWidth, img.imageHeight
+            scale = min(max_w / float(iw), max_h / float(ih), 1.0)
+            img.drawWidth = iw * scale
+            img.drawHeight = ih * scale
+            sig_data.append([Spacer(1, 0.5 * mm)])
+            sig_data.append([img])
+        except Exception:
+            sig_data.append([Spacer(1, 25 * mm)])
+    else:
+        sig_data.append([Spacer(1, 25 * mm)])
+
+    sig_table = Table(sig_data, colWidths=[65 * mm])
+    sig_table.hAlign = "RIGHT"
+    story.append(sig_table)
+
+    doc.build(story)
+    buffer.seek(0)
+    return buffer
