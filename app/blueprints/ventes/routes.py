@@ -41,6 +41,7 @@ from ...utils.parametres_pdf import (
     pdf_company_context,
 )
 from ...utils.ventes_totaux import document_affiche_tva, montant_document_lettres
+from ...utils.bl_helpers import quantites_affichees_bl
 from ...utils.pdf_merge import merge_pdf_bytes
 from ...utils.pdf_documents_reportlab import (
     build_avoir_pdf_bytesio,
@@ -59,7 +60,7 @@ from ...utils.factures_tableau_export import (
     titre_periode_mois,
 )
 from flask_login import current_user, login_required
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
 from flask import (
     abort,
@@ -1089,6 +1090,7 @@ def bl_detail(id):
         bl=bl,
         facture=facture,
         avoirs=avoirs,
+        bl_qtes=quantites_affichees_bl(bl),
         has_cachet=has_cachet(),
     )
 
@@ -2384,26 +2386,16 @@ _MOIS_FR_LONG = [
 
 def _avoirs_pour_facture(facture_id: int):
     """Avoirs liés à une facture, avec client / facture / lignes produit."""
-    q = (
+    return (
         Avoir.query.options(
             joinedload(Avoir.client),
             joinedload(Avoir.facture),
-            selectinload(Avoir.lignes).joinedload(LigneAvoir.produit),
+            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
         )
         .filter_by(facture_id=facture_id)
         .order_by(Avoir.date_emission.asc(), Avoir.id.asc())
+        .all()
     )
-    try:
-        return q.all()
-    except Exception:
-        current_app.logger.exception(
-            "Chargement avoirs facture %s — nouvel essai sans options", facture_id
-        )
-        return (
-            Avoir.query.filter_by(facture_id=facture_id)
-            .order_by(Avoir.date_emission.asc(), Avoir.id.asc())
-            .all()
-        )
 
 
 def _date_lieu_fr(d, lieu: str) -> str:
@@ -2463,8 +2455,8 @@ def facture_imprimer(id):
         bl=bl if inclure_bl else None,
         avec_bl=inclure_bl,
         avec_cachet=avec_cachet,
-        avoirs=avoirs,
         avoirs_print=avoirs_print,
+        bl_qtes=quantites_affichees_bl(bl) if inclure_bl and bl else {},
         date_signature_fr=_date_lieu_fr(facture.date_emission, lieu),
         date_signature_bl_fr=_date_lieu_fr(bl.date_livraison, lieu) if bl else "",
     )
@@ -2493,6 +2485,7 @@ def bl_imprimer(id):
         "ventes/bl_impression.html",
         **ctx,
         bl=bl,
+        bl_qtes=quantites_affichees_bl(bl),
         avec_cachet=avec_cachet,
         date_signature_bl_fr=_date_lieu_fr(bl.date_livraison, lieu),
     )
@@ -2737,6 +2730,7 @@ def bl_pdf(id):
     )
     ctx = pdf_company_context()
     ctx["bl"] = bl
+    ctx["bl_qtes"] = quantites_affichees_bl(bl)
     logo_path = get_logo_filepath()
     cachet_path = get_cachet_filepath() if avec_cachet else None
     try:

@@ -26,7 +26,7 @@ from reportlab.platypus import (BaseDocTemplate, Frame, Image, PageBreak,
                                 PageTemplate, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
-from .bl_helpers import bl_quantite_document
+from .bl_helpers import bl_quantite_document, quantites_affichees_bl
 from .ventes_totaux import document_affiche_tva
 
 logger = logging.getLogger(__name__)
@@ -942,16 +942,6 @@ def _info_cards_side_by_side(left_rows: list, right_rows: list, usable_w: float)
     return info_grid
 
 
-def _avoir_montant_affiche(avoir: Any, tva_ok: bool) -> float:
-    if tva_ok:
-        return float(getattr(avoir, "total_ttc", None) or 0)
-    return float(
-        getattr(avoir, "total_ht", None)
-        or getattr(avoir, "total_ttc", None)
-        or 0
-    )
-
-
 def _facture_pdf_info_grid(
     facture: Any,
     doc_params: Any,
@@ -962,7 +952,6 @@ def _facture_pdf_info_grid(
     card_sub: ParagraphStyle,
     card_name: ParagraphStyle,
     card_phone: ParagraphStyle,
-    avoirs: list | None = None,
 ) -> Table:
     left_rows: list = [
         [Paragraph("FACTURE", card_label)],
@@ -979,13 +968,6 @@ def _facture_pdf_info_grid(
     if date_bc:
         left_rows.append(
             [Paragraph(escape(f"Date BC : {date_bc.strftime('%d/%m/%Y')}"), card_sub)]
-        )
-    if avoirs:
-        nums = ", ".join(
-            str(getattr(a, "numero", "") or "—") for a in avoirs
-        )
-        left_rows.append(
-            [Paragraph(escape(f"Avoir{'s' if len(avoirs) > 1 else ''} : {nums}"), card_sub)]
         )
     left_rows.append([Spacer(1, 1 * mm)])
     left_rows.append([Paragraph("CLIENT", card_label)])
@@ -1069,8 +1051,9 @@ def build_facture_pdf_bytesio(
     """
     Facture PDF avec en-tête répété (logo à gauche, informations entreprise à droite),
     sans pied de page.
+    Les montants et quantités de la facture restent ceux facturés.
+    Les avoirs liés sont listés sur le document, sans déduire le total.
     """
-    avoirs = list(avoirs or [])
     _ensure_fonts()
     buffer = io.BytesIO()
     LM = RM = _FACTURE_SIDE_MM * mm
@@ -1232,7 +1215,6 @@ def build_facture_pdf_bytesio(
                 card_sub=card_sub,
                 card_name=card_name,
                 card_phone=card_phone,
-                avoirs=avoirs,
             )
         )
         story.append(Spacer(1, 4 * mm))
@@ -1407,79 +1389,6 @@ def build_facture_pdf_bytesio(
     story.append(Spacer(1, 2 * mm))
     story.append(bottom_tbl)
 
-    if avoirs:
-        tva_ok_av = document_affiche_tva(facture)
-        base_total = float(
-            (facture.total_ttc if tva_ok_av else facture.total_ht) or 0
-        )
-        total_avoirs = sum(_avoir_montant_affiche(a, tva_ok_av) for a in avoirs)
-        net = max(0.0, base_total - total_avoirs)
-        av_lbl = ParagraphStyle(
-            "fav_lbl",
-            parent=body,
-            fontSize=9,
-            leading=12,
-            textColor=_INV_INK,
-        )
-        av_val = ParagraphStyle(
-            "fav_val",
-            parent=body,
-            fontName="Times-Bold",
-            fontSize=9,
-            leading=12,
-            alignment=TA_RIGHT,
-        )
-        av_rows: list[list] = [
-            [
-                Paragraph(
-                    "<b>Avoirs liés à cette facture</b> (documents joints aux pages suivantes)",
-                    av_lbl,
-                ),
-                Paragraph("", av_val),
-            ]
-        ]
-        for av in avoirs:
-            dte = ""
-            if getattr(av, "date_emission", None):
-                dte = f" du {av.date_emission.strftime('%d/%m/%Y')}"
-            av_rows.append(
-                [
-                    Paragraph(
-                        escape(f"Avoir N° {getattr(av, 'numero', '—')}{dte}"),
-                        av_lbl,
-                    ),
-                    _pdf_amount_paragraph(
-                        f"−{format_fcfa(_avoir_montant_affiche(av, tva_ok_av))}",
-                        av_val,
-                    ),
-                ]
-            )
-        av_rows.append(
-            [
-                Paragraph("<b>Net à payer après avoir(s)</b>", av_lbl),
-                _pdf_amount_paragraph(format_fcfa(net), av_val),
-            ]
-        )
-        av_tbl = Table(av_rows, colWidths=[usable_w * 0.68, usable_w * 0.32])
-        av_tbl.setStyle(
-            TableStyle(
-                [
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("SPAN", (0, 0), (-1, 0)),
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef8f9")),
-                    ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#b0dbdd")),
-                    ("BOX", (0, 0), (-1, -1), 0.75, _INV_BORDER),
-                    ("INNERGRID", (0, 0), (-1, -1), 0.4, _INV_BORDER),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                ]
-            )
-        )
-        story.append(Spacer(1, 4 * mm))
-        story.append(av_tbl)
-
     story.append(Spacer(1, 6 * mm))
     sig_style = ParagraphStyle("sig", parent=body, alignment=TA_CENTER)
     
@@ -1507,6 +1416,7 @@ def build_facture_pdf_bytesio(
     sig_table = Table(sig_data, colWidths=[65 * mm])
     sig_table.hAlign = 'RIGHT'
     story.append(sig_table)
+    _append_avoirs_sur_facture(story, avoirs or [], usable_w, format_fcfa, body)
     _append_conditions_commerciales(
         story, getattr(facture, "conditions_commerciales", None), usable_w
     )
@@ -1514,6 +1424,121 @@ def build_facture_pdf_bytesio(
     doc.build(story)
     buffer.seek(0)
     return buffer
+
+
+def _append_avoirs_sur_facture(
+    story: list,
+    avoirs: list,
+    usable_w: float,
+    format_fcfa: Callable[[Any], str],
+    body: ParagraphStyle,
+) -> None:
+    """Bloc visible des avoirs sur la facture — sans modifier le total facturé."""
+    if not avoirs:
+        return
+    titre = ParagraphStyle(
+        "fav_titre",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=10,
+        leading=13,
+        textColor=_INV_PRIMARY,
+        spaceBefore=4,
+        spaceAfter=4,
+    )
+    note = ParagraphStyle(
+        "fav_note",
+        parent=body,
+        fontSize=8.5,
+        leading=11,
+        textColor=_INV_MUTED,
+        spaceAfter=4,
+    )
+    cell = ParagraphStyle("fav_cell", parent=body, fontSize=9, leading=11)
+    cell_c = ParagraphStyle("fav_cell_c", parent=cell, alignment=TA_CENTER)
+    cell_r = ParagraphStyle("fav_cell_r", parent=cell, alignment=TA_RIGHT)
+    hdr = ParagraphStyle(
+        "fav_hdr",
+        parent=body,
+        fontName="Times-Bold",
+        fontSize=8,
+        leading=10,
+        textColor=colors.white,
+        alignment=TA_CENTER,
+    )
+
+    story.append(Spacer(1, 5 * mm))
+    story.append(Paragraph("Avoirs liés à cette facture", titre))
+    story.append(
+        Paragraph(
+            "Les quantités et montants de la facture restent inchangés. "
+            "Les quantités non livrées sont reprises sur l’avoir et déduites du bon de livraison.",
+            note,
+        )
+    )
+
+    data: list[list] = [
+        [
+            Paragraph("Avoir", hdr),
+            Paragraph("Produit", hdr),
+            Paragraph("Qté", hdr),
+            Paragraph("Montant (FCFA)", hdr),
+        ]
+    ]
+    for av in avoirs:
+        lignes = [
+            l
+            for l in sorted(getattr(av, "lignes", None) or [], key=lambda x: x.id)
+            if int(getattr(l, "quantite", 0) or 0) > 0
+        ]
+        if not lignes:
+            data.append(
+                [
+                    Paragraph(escape(str(getattr(av, "numero", "") or "—")), cell),
+                    Paragraph("—", cell),
+                    Paragraph("—", cell_c),
+                    _pdf_amount_paragraph(
+                        format_fcfa(getattr(av, "total_ttc", None) or getattr(av, "total_ht", 0)),
+                        cell_r,
+                    ),
+                ]
+            )
+            continue
+        for idx, l in enumerate(lignes):
+            des = l.produit.designation if getattr(l, "produit", None) else "—"
+            data.append(
+                [
+                    Paragraph(
+                        escape(str(av.numero)) if idx == 0 else "",
+                        cell,
+                    ),
+                    Paragraph(escape(str(des)), cell),
+                    Paragraph(escape(str(l.quantite)), cell_c),
+                    _pdf_amount_paragraph(format_fcfa(l.montant_ht), cell_r),
+                ]
+            )
+
+    tbl = Table(
+        data,
+        colWidths=[usable_w * 0.22, usable_w * 0.46, usable_w * 0.12, usable_w * 0.20],
+        repeatRows=1,
+    )
+    tbl.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("BACKGROUND", (0, 0), (-1, 0), _INV_PRIMARY),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("BOX", (0, 0), (-1, -1), 0.75, _INV_BORDER),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, _INV_BORDER),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]
+        )
+    )
+    story.append(tbl)
 
 
 def build_bl_pdf_bytesio(
@@ -1639,9 +1664,11 @@ def build_bl_pdf_bytesio(
     c_left = ParagraphStyle("bl", parent=body, fontSize=10, leading=12)
     c_qty = ParagraphStyle("bq", parent=body, fontSize=10, leading=12, alignment=TA_CENTER)
 
+    qtes_bl = quantites_affichees_bl(bl)
     data = [[Paragraph("DÉSIGNATION", hdr_l), Paragraph("QUANTITÉ", hdr_c)]]
     for l in sorted(getattr(bl, "lignes", None) or [], key=lambda x: x.id):
-        if int(bl_quantite_document(l) or 0) <= 0:
+        qte = int(bl_quantite_document(l, qtes_bl) or 0)
+        if qte <= 0:
             continue
         des = l.produit.designation if getattr(l, "produit", None) else ""
         if getattr(l, "lot", None) and getattr(l.lot, "numero_lot", None):
@@ -1649,7 +1676,7 @@ def build_bl_pdf_bytesio(
         data.append(
             [
                 Paragraph(escape(str(des)), c_left),
-                Paragraph(escape(str(bl_quantite_document(l))), c_qty),
+                Paragraph(escape(str(qte)), c_qty),
             ]
         )
     tbl = Table(data, colWidths=[col_d, col_q], repeatRows=1)

@@ -98,12 +98,6 @@
                       {% endif %}
                     </div>
                   {% endif %}
-                  {% if avoirs %}
-                    <div class="invoice-doc-bc">
-                      Avoir{% if avoirs|length > 1 %}s{% endif %} :
-                      {% for a in avoirs %}{{ a.numero }}{% if not loop.last %}, {% endif %}{% endfor %}
-                    </div>
-                  {% endif %}
 
                   <div class="invoice-info-card__divider"></div>
 
@@ -186,24 +180,6 @@
                         <dd>{{ format_fcfa(facture.total_ht) }}</dd>
                       </div>
                     {% endif %}
-                    {% if avoirs %}
-                      {% set ns_av = namespace(total=0) %}
-                      {% for a in avoirs %}
-                        {% set montant_av = (a.total_ttc if affiche_tva else a.total_ht)|float %}
-                        {% set ns_av.total = ns_av.total + montant_av %}
-                        <div class="invoice-totals__row invoice-totals__row--remise">
-                          <dt>Avoir {{ a.numero }}</dt>
-                          <dd>−{{ format_fcfa(montant_av) }}</dd>
-                        </div>
-                      {% endfor %}
-                      {% set base_net = (facture.total_ttc if affiche_tva else facture.total_ht)|float %}
-                      {% set net_av = base_net - ns_av.total %}
-                      {% if net_av < 0 %}{% set net_av = 0 %}{% endif %}
-                      <div class="invoice-totals__row invoice-totals__row--grand">
-                        <dt>Net après avoir(s)</dt>
-                        <dd>{{ format_fcfa(net_av) }}</dd>
-                      </div>
-                    {% endif %}
                   </dl>
                 </div>
 
@@ -215,6 +191,46 @@
                     {% endif %}
                   </div>
                 </div>
+                {% if avoirs_print %}
+                  <div class="invoice-avoirs-recap" style="margin-top:14px;">
+                    <p style="font-weight:700;margin:0 0 4px;">Avoirs liés à cette facture</p>
+                    <p class="small text-muted" style="margin:0 0 8px;">
+                      Les quantités et montants de la facture restent inchangés.
+                      Les quantités non livrées sont reprises sur l’avoir et déduites du bon de livraison.
+                    </p>
+                    <table class="invoice-table">
+                      <thead>
+                        <tr>
+                          <th class="col-left">Avoir</th>
+                          <th class="col-left">Produit</th>
+                          <th class="col-center" style="width:12%;">Qté</th>
+                          <th class="col-num" style="width:18%;">Montant</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for item in avoirs_print %}
+                          {% set av = item.avoir %}
+                          {% set av_lignes = av.lignes|selectattr('quantite')|list %}
+                          {% for l in av_lignes %}
+                            <tr>
+                              <td class="col-left">{% if loop.first %}{{ av.numero }}{% endif %}</td>
+                              <td class="col-left">{{ l.produit.designation if l.produit else '—' }}</td>
+                              <td class="col-center">{{ l.quantite }}</td>
+                              <td class="col-num">{{ format_fcfa(l.montant_ht) }}</td>
+                            </tr>
+                          {% else %}
+                            <tr>
+                              <td class="col-left">{{ av.numero }}</td>
+                              <td class="col-left">—</td>
+                              <td class="col-center">—</td>
+                              <td class="col-num">{{ format_fcfa(av.total_ttc) }}</td>
+                            </tr>
+                          {% endfor %}
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% endif %}
                 {% include 'ventes/_conditions_commerciales.html' %}
               {% endif %}
             </div>

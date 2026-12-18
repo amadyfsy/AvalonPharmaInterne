@@ -30,14 +30,17 @@
         </tr>
       </thead>
       <tbody>
-        {% for l in bl.lignes|sort(attribute='id') if l.quantite_commandee %}
+        {% for l in bl.lignes|sort(attribute='id') %}
+          {% set qte_doc = (bl_qtes.get(l.id) if bl_qtes is defined and bl_qtes else l.quantite_commandee)|int %}
+          {% if qte_doc > 0 %}
           <tr>
             <td class="pdf-col-desc">
               {{ l.produit.designation if l.produit else '' }}
               {% if l.lot %}<span style="font-size:9pt;"> — Lot : {{ l.lot.numero_lot }}</span>{% endif %}
             </td>
-            <td class="pdf-col-num">{{ l.quantite_commandee }}</td>
+            <td class="pdf-col-num">{{ qte_doc }}</td>
           </tr>
+          {% endif %}
         {% endfor %}
       </tbody>
     </table>

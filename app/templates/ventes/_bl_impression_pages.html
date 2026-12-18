@@ -1,5 +1,12 @@
 {# Pages BL (facture.css) — inclure dans invoice-shell après la facture si besoin #}
-{% set bl_lignes = bl.lignes|sort(attribute='id')|selectattr('quantite_commandee')|list %}
+{% set ns_bl = namespace(lignes=[]) %}
+{% for l in bl.lignes|sort(attribute='id') %}
+  {% set qte_doc = (bl_qtes.get(l.id) if bl_qtes is defined and bl_qtes else l.quantite_commandee)|int %}
+  {% if qte_doc > 0 %}
+    {% set ns_bl.lignes = ns_bl.lignes + [l] %}
+  {% endif %}
+{% endfor %}
+{% set bl_lignes = ns_bl.lignes %}
 {% set bl_page_size = 16 %}
 {% set bl_n = bl_lignes|length %}
 {% set bl_n_chunks = ((bl_n - 1) // bl_page_size + 1) if bl_n > 0 else 1 %}
@@ -83,7 +90,7 @@
                       <span class="line-meta">Lot : {{ l.lot.numero_lot }}</span>
                     {% endif %}
                   </td>
-                  <td class="col-center">{{ l.quantite_commandee }}</td>
+                  <td class="col-center">{{ (bl_qtes.get(l.id) if bl_qtes is defined and bl_qtes else l.quantite_commandee)|int }}</td>
                 </tr>
               {% endfor %}
             </tbody>

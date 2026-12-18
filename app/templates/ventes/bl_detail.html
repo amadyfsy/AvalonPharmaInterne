@@ -103,7 +103,7 @@
       <div class="card shadow-sm">
         <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
           <span>Lignes</span>
-          <span class="small text-muted">{{ bl.lignes|selectattr('quantite_commandee')|list|length }} ligne(s)</span>
+          <span class="small text-muted">{{ bl.lignes|length }} ligne(s)</span>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
@@ -116,7 +116,9 @@
                 </tr>
               </thead>
               <tbody>
-                {% for l in bl.lignes|sort(attribute='id') if l.quantite_commandee %}
+                {% for l in bl.lignes|sort(attribute='id') %}
+                  {% set qte_doc = (bl_qtes.get(l.id) if bl_qtes is defined else l.quantite_commandee)|int %}
+                  {% if qte_doc > 0 %}
                   <tr>
                     <td>
                       {% if l.produit %}
@@ -129,9 +131,10 @@
                         <div class="small text-muted">Lot : {{ l.lot.numero_lot }}</div>
                       {% endif %}
                     </td>
-                    <td class="text-end">{{ l.quantite_commandee }}</td>
+                    <td class="text-end">{{ qte_doc }}</td>
                     <td class="text-end fw-medium text-muted">{{ l.quantite_livree if bl.statut != 'prepare' else '—' }}</td>
                   </tr>
+                  {% endif %}
                 {% else %}
                   <tr><td colspan="3" class="text-center text-muted py-4">Aucune ligne</td></tr>
                 {% endfor %}
