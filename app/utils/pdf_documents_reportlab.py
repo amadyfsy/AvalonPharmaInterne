@@ -942,6 +942,16 @@ def _info_cards_side_by_side(left_rows: list, right_rows: list, usable_w: float)
     return info_grid
 
 
+def _avoir_montant_affiche(avoir: Any, tva_ok: bool) -> float:
+    if tva_ok:
+        return float(getattr(avoir, "total_ttc", None) or 0)
+    return float(
+        getattr(avoir, "total_ht", None)
+        or getattr(avoir, "total_ttc", None)
+        or 0
+    )
+
+
 def _facture_pdf_info_grid(
     facture: Any,
     doc_params: Any,
@@ -952,6 +962,7 @@ def _facture_pdf_info_grid(
     card_sub: ParagraphStyle,
     card_name: ParagraphStyle,
     card_phone: ParagraphStyle,
+    avoirs: list | None = None,
 ) -> Table:
     left_rows: list = [
         [Paragraph("FACTURE", card_label)],
@@ -968,6 +979,13 @@ def _facture_pdf_info_grid(
     if date_bc:
         left_rows.append(
             [Paragraph(escape(f"Date BC : {date_bc.strftime('%d/%m/%Y')}"), card_sub)]
+        )
+    if avoirs:
+        nums = ", ".join(
+            str(getattr(a, "numero", "") or "—") for a in avoirs
+        )
+        left_rows.append(
+            [Paragraph(escape(f"Avoir{'s' if len(avoirs) > 1 else ''} : {nums}"), card_sub)]
         )
     left_rows.append([Spacer(1, 1 * mm)])
     left_rows.append([Paragraph("CLIENT", card_label)])
@@ -1046,11 +1064,13 @@ def build_facture_pdf_bytesio(
     *,
     cachet_path: str | None = None,
     avec_cachet: bool = False,
+    avoirs: list | None = None,
 ) -> io.BytesIO:
     """
     Facture PDF avec en-tête répété (logo à gauche, informations entreprise à droite),
     sans pied de page.
     """
+    avoirs = list(avoirs or [])
     _ensure_fonts()
     buffer = io.BytesIO()
     LM = RM = _FACTURE_SIDE_MM * mm
@@ -1212,6 +1232,7 @@ def build_facture_pdf_bytesio(
                 card_sub=card_sub,
                 card_name=card_name,
                 card_phone=card_phone,
+                avoirs=avoirs,
             )
         )
         story.append(Spacer(1, 4 * mm))
@@ -1385,6 +1406,79 @@ def build_facture_pdf_bytesio(
 
     story.append(Spacer(1, 2 * mm))
     story.append(bottom_tbl)
+
+    if avoirs:
+        tva_ok_av = document_affiche_tva(facture)
+        base_total = float(
+            (facture.total_ttc if tva_ok_av else facture.total_ht) or 0
+        )
+        total_avoirs = sum(_avoir_montant_affiche(a, tva_ok_av) for a in avoirs)
+        net = max(0.0, base_total - total_avoirs)
+        av_lbl = ParagraphStyle(
+            "fav_lbl",
+            parent=body,
+            fontSize=9,
+            leading=12,
+            textColor=_INV_INK,
+        )
+        av_val = ParagraphStyle(
+            "fav_val",
+            parent=body,
+            fontName="Times-Bold",
+            fontSize=9,
+            leading=12,
+            alignment=TA_RIGHT,
+        )
+        av_rows: list[list] = [
+            [
+                Paragraph(
+                    "<b>Avoirs liés à cette facture</b> (documents joints aux pages suivantes)",
+                    av_lbl,
+                ),
+                Paragraph("", av_val),
+            ]
+        ]
+        for av in avoirs:
+            dte = ""
+            if getattr(av, "date_emission", None):
+                dte = f" du {av.date_emission.strftime('%d/%m/%Y')}"
+            av_rows.append(
+                [
+                    Paragraph(
+                        escape(f"Avoir N° {getattr(av, 'numero', '—')}{dte}"),
+                        av_lbl,
+                    ),
+                    _pdf_amount_paragraph(
+                        f"−{format_fcfa(_avoir_montant_affiche(av, tva_ok_av))}",
+                        av_val,
+                    ),
+                ]
+            )
+        av_rows.append(
+            [
+                Paragraph("<b>Net à payer après avoir(s)</b>", av_lbl),
+                _pdf_amount_paragraph(format_fcfa(net), av_val),
+            ]
+        )
+        av_tbl = Table(av_rows, colWidths=[usable_w * 0.68, usable_w * 0.32])
+        av_tbl.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("SPAN", (0, 0), (-1, 0)),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef8f9")),
+                    ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#b0dbdd")),
+                    ("BOX", (0, 0), (-1, -1), 0.75, _INV_BORDER),
+                    ("INNERGRID", (0, 0), (-1, -1), 0.4, _INV_BORDER),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ]
+            )
+        )
+        story.append(Spacer(1, 4 * mm))
+        story.append(av_tbl)
 
     story.append(Spacer(1, 6 * mm))
     sig_style = ParagraphStyle("sig", parent=body, alignment=TA_CENTER)

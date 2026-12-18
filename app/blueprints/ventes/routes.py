@@ -59,7 +59,7 @@ from ...utils.factures_tableau_export import (
     titre_periode_mois,
 )
 from flask_login import current_user, login_required
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from flask import (
     abort,
@@ -2384,16 +2384,26 @@ _MOIS_FR_LONG = [
 
 def _avoirs_pour_facture(facture_id: int):
     """Avoirs liés à une facture, avec client / facture / lignes produit."""
-    return (
+    q = (
         Avoir.query.options(
             joinedload(Avoir.client),
             joinedload(Avoir.facture),
-            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+            selectinload(Avoir.lignes).joinedload(LigneAvoir.produit),
         )
         .filter_by(facture_id=facture_id)
         .order_by(Avoir.date_emission.asc(), Avoir.id.asc())
-        .all()
     )
+    try:
+        return q.all()
+    except Exception:
+        current_app.logger.exception(
+            "Chargement avoirs facture %s — nouvel essai sans options", facture_id
+        )
+        return (
+            Avoir.query.filter_by(facture_id=facture_id)
+            .order_by(Avoir.date_emission.asc(), Avoir.id.asc())
+            .all()
+        )
 
 
 def _date_lieu_fr(d, lieu: str) -> str:
@@ -2453,6 +2463,7 @@ def facture_imprimer(id):
         bl=bl if inclure_bl else None,
         avec_bl=inclure_bl,
         avec_cachet=avec_cachet,
+        avoirs=avoirs,
         avoirs_print=avoirs_print,
         date_signature_fr=_date_lieu_fr(facture.date_emission, lieu),
         date_signature_bl_fr=_date_lieu_fr(bl.date_livraison, lieu) if bl else "",
@@ -2606,6 +2617,7 @@ def facture_pdf(id):
             _date_lieu_fr(facture.date_emission, lieu),
             cachet_path=cachet_path,
             avec_cachet=bool(cachet_path),
+            avoirs=avoirs,
         )
         parts = [pdf_io]
         for av in avoirs:

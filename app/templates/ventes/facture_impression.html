@@ -98,6 +98,12 @@
                       {% endif %}
                     </div>
                   {% endif %}
+                  {% if avoirs %}
+                    <div class="invoice-doc-bc">
+                      Avoir{% if avoirs|length > 1 %}s{% endif %} :
+                      {% for a in avoirs %}{{ a.numero }}{% if not loop.last %}, {% endif %}{% endfor %}
+                    </div>
+                  {% endif %}
 
                   <div class="invoice-info-card__divider"></div>
 
@@ -178,6 +184,24 @@
                       <div class="invoice-totals__row invoice-totals__row--grand">
                         <dt>Total</dt>
                         <dd>{{ format_fcfa(facture.total_ht) }}</dd>
+                      </div>
+                    {% endif %}
+                    {% if avoirs %}
+                      {% set ns_av = namespace(total=0) %}
+                      {% for a in avoirs %}
+                        {% set montant_av = (a.total_ttc if affiche_tva else a.total_ht)|float %}
+                        {% set ns_av.total = ns_av.total + montant_av %}
+                        <div class="invoice-totals__row invoice-totals__row--remise">
+                          <dt>Avoir {{ a.numero }}</dt>
+                          <dd>−{{ format_fcfa(montant_av) }}</dd>
+                        </div>
+                      {% endfor %}
+                      {% set base_net = (facture.total_ttc if affiche_tva else facture.total_ht)|float %}
+                      {% set net_av = base_net - ns_av.total %}
+                      {% if net_av < 0 %}{% set net_av = 0 %}{% endif %}
+                      <div class="invoice-totals__row invoice-totals__row--grand">
+                        <dt>Net après avoir(s)</dt>
+                        <dd>{{ format_fcfa(net_av) }}</dd>
                       </div>
                     {% endif %}
                   </dl>
