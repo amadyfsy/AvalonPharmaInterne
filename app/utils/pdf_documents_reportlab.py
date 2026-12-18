@@ -1046,13 +1046,10 @@ def build_facture_pdf_bytesio(
     *,
     cachet_path: str | None = None,
     avec_cachet: bool = False,
-    avoirs: list | None = None,
 ) -> io.BytesIO:
     """
     Facture PDF avec en-tête répété (logo à gauche, informations entreprise à droite),
     sans pied de page.
-    Les montants et quantités de la facture restent ceux facturés.
-    Les avoirs liés sont listés sur le document, sans déduire le total.
     """
     _ensure_fonts()
     buffer = io.BytesIO()
@@ -1416,7 +1413,6 @@ def build_facture_pdf_bytesio(
     sig_table = Table(sig_data, colWidths=[65 * mm])
     sig_table.hAlign = 'RIGHT'
     story.append(sig_table)
-    _append_avoirs_sur_facture(story, avoirs or [], usable_w, format_fcfa, body)
     _append_conditions_commerciales(
         story, getattr(facture, "conditions_commerciales", None), usable_w
     )
@@ -1424,121 +1420,6 @@ def build_facture_pdf_bytesio(
     doc.build(story)
     buffer.seek(0)
     return buffer
-
-
-def _append_avoirs_sur_facture(
-    story: list,
-    avoirs: list,
-    usable_w: float,
-    format_fcfa: Callable[[Any], str],
-    body: ParagraphStyle,
-) -> None:
-    """Bloc visible des avoirs sur la facture — sans modifier le total facturé."""
-    if not avoirs:
-        return
-    titre = ParagraphStyle(
-        "fav_titre",
-        parent=body,
-        fontName="Times-Bold",
-        fontSize=10,
-        leading=13,
-        textColor=_INV_PRIMARY,
-        spaceBefore=4,
-        spaceAfter=4,
-    )
-    note = ParagraphStyle(
-        "fav_note",
-        parent=body,
-        fontSize=8.5,
-        leading=11,
-        textColor=_INV_MUTED,
-        spaceAfter=4,
-    )
-    cell = ParagraphStyle("fav_cell", parent=body, fontSize=9, leading=11)
-    cell_c = ParagraphStyle("fav_cell_c", parent=cell, alignment=TA_CENTER)
-    cell_r = ParagraphStyle("fav_cell_r", parent=cell, alignment=TA_RIGHT)
-    hdr = ParagraphStyle(
-        "fav_hdr",
-        parent=body,
-        fontName="Times-Bold",
-        fontSize=8,
-        leading=10,
-        textColor=colors.white,
-        alignment=TA_CENTER,
-    )
-
-    story.append(Spacer(1, 5 * mm))
-    story.append(Paragraph("Avoirs liés à cette facture", titre))
-    story.append(
-        Paragraph(
-            "Les quantités et montants de la facture restent inchangés. "
-            "Les quantités non livrées sont reprises sur l’avoir et déduites du bon de livraison.",
-            note,
-        )
-    )
-
-    data: list[list] = [
-        [
-            Paragraph("Avoir", hdr),
-            Paragraph("Produit", hdr),
-            Paragraph("Qté", hdr),
-            Paragraph("Montant (FCFA)", hdr),
-        ]
-    ]
-    for av in avoirs:
-        lignes = [
-            l
-            for l in sorted(getattr(av, "lignes", None) or [], key=lambda x: x.id)
-            if int(getattr(l, "quantite", 0) or 0) > 0
-        ]
-        if not lignes:
-            data.append(
-                [
-                    Paragraph(escape(str(getattr(av, "numero", "") or "—")), cell),
-                    Paragraph("—", cell),
-                    Paragraph("—", cell_c),
-                    _pdf_amount_paragraph(
-                        format_fcfa(getattr(av, "total_ttc", None) or getattr(av, "total_ht", 0)),
-                        cell_r,
-                    ),
-                ]
-            )
-            continue
-        for idx, l in enumerate(lignes):
-            des = l.produit.designation if getattr(l, "produit", None) else "—"
-            data.append(
-                [
-                    Paragraph(
-                        escape(str(av.numero)) if idx == 0 else "",
-                        cell,
-                    ),
-                    Paragraph(escape(str(des)), cell),
-                    Paragraph(escape(str(l.quantite)), cell_c),
-                    _pdf_amount_paragraph(format_fcfa(l.montant_ht), cell_r),
-                ]
-            )
-
-    tbl = Table(
-        data,
-        colWidths=[usable_w * 0.22, usable_w * 0.46, usable_w * 0.12, usable_w * 0.20],
-        repeatRows=1,
-    )
-    tbl.setStyle(
-        TableStyle(
-            [
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("BACKGROUND", (0, 0), (-1, 0), _INV_PRIMARY),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("BOX", (0, 0), (-1, -1), 0.75, _INV_BORDER),
-                ("INNERGRID", (0, 0), (-1, -1), 0.5, _INV_BORDER),
-                ("LEFTPADDING", (0, 0), (-1, -1), 5),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ]
-        )
-    )
-    story.append(tbl)
 
 
 def build_bl_pdf_bytesio(

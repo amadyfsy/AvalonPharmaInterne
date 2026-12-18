@@ -8,6 +8,7 @@
   var pendingBaseUrl = '';
   var pendingMode = 'print'; // print | download
   var pendingDocType = 'facture'; // facture | bl
+  var pendingHasAvoir = false;
   var btnSeul = document.getElementById('btnFactureSeule');
   var btnAvecBl = document.getElementById('btnFactureAvecBl');
   var blNumEl = document.getElementById('modalImprimerBlNum');
@@ -45,16 +46,22 @@
         descEl.textContent = isDl
           ? 'Choisissez les options du PDF à télécharger.'
           : 'Choisissez les options du document à imprimer.';
+      } else if (pendingHasAvoir) {
+        descEl.textContent = isDl
+          ? 'La page avoir sera jointe au PDF, comme le bon de livraison.'
+          : 'La page avoir sera jointe au document, comme le bon de livraison.';
       } else {
         descEl.textContent = isDl
-          ? 'Les avoirs liés sont inclus automatiquement dans le PDF.'
-          : 'Les avoirs liés sont inclus automatiquement.';
+          ? 'Choisissez le contenu du PDF à télécharger.'
+          : 'Choisissez le contenu du document à imprimer.';
       }
     }
     if (btnSeul) {
       if (isBl || isProforma || isAvoir) {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>'
           + (isDl ? 'Télécharger' : 'Continuer');
+      } else if (pendingHasAvoir) {
+        btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture + avoir';
       } else {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture seule';
       }
@@ -103,6 +110,7 @@
   function handleClick(el, mode) {
     var docType = el.getAttribute('data-doc-type') || 'facture';
     var hasBl = docType === 'facture' && el.getAttribute('data-has-bl') === '1';
+    var hasAvoir = docType === 'facture' && el.getAttribute('data-has-avoir') === '1';
     var hasCachet = el.getAttribute('data-has-cachet') === '1';
     var baseUrl = el.getAttribute(mode === 'download' ? 'data-pdf-url' : 'data-print-url')
       || el.getAttribute('href');
@@ -110,11 +118,12 @@
 
     pendingMode = mode;
     pendingDocType = docType;
+    pendingHasAvoir = hasAvoir;
     setModalCopy(mode, docType);
     prepareCachet(el);
 
-    // Toujours ouvrir la modale si BL ou cachet à choisir
-    if (!hasBl && !hasCachet) {
+    // Toujours ouvrir la modale si BL, avoir ou cachet à choisir
+    if (!hasBl && !hasAvoir && !hasCachet) {
       var url = buildUrl(baseUrl, false);
       if (mode === 'download') {
         window.location.href = url;

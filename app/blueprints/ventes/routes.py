@@ -836,6 +836,16 @@ def factures():
         facture_ids = [f.id for f in pagination.items]
         for bl_row in BonLivraison.query.filter(BonLivraison.facture_id.in_(facture_ids)).all():
             bl_par_facture[bl_row.facture_id] = bl_row
+    avoir_par_facture = {}
+    if pagination.items:
+        facture_ids = [f.id for f in pagination.items]
+        for (fid,) in (
+            db.session.query(Avoir.facture_id)
+            .filter(Avoir.facture_id.in_(facture_ids))
+            .distinct()
+            .all()
+        ):
+            avoir_par_facture[fid] = True
 
     clients_export = []
     if not is_partial:
@@ -857,6 +867,7 @@ def factures():
         filtres_url=filtres_url,
         statuts_facture=_STATUTS_FACTURE,
         bl_par_facture=bl_par_facture,
+        avoir_par_facture=avoir_par_facture,
         clients_export=clients_export,
         format_fcfa=format_montant_espace,
         has_cachet=has_cachet(),
@@ -2571,7 +2582,7 @@ def proforma_pdf(id):
 @login_required
 @permission_required("ventes", "read")
 def facture_pdf(id):
-    """Téléchargement PDF — avoirs liés inclus ; option avec_bl=1 pour joindre le BL."""
+    """Téléchargement PDF — page(s) avoir jointes comme le BL ; option avec_bl=1."""
     avec_bl = _arg_bool("avec_bl")
     avec_cachet = _arg_bool("avec_cachet")
     facture = (
@@ -2610,8 +2621,8 @@ def facture_pdf(id):
             _date_lieu_fr(facture.date_emission, lieu),
             cachet_path=cachet_path,
             avec_cachet=bool(cachet_path),
-            avoirs=avoirs,
         )
+        # Même principe que le BL : page(s) avoir ajoutée(s) après la facture.
         parts = [pdf_io]
         for av in avoirs:
             av_ctx = _ctx_pdf_vente_ht(av)

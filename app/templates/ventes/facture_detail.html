@@ -61,15 +61,17 @@
          class="btn btn-primary js-facture-download"
          data-pdf-url="{{ url_for('ventes.facture_pdf', id=facture.id) }}"
          data-has-bl="{{ '1' if bl else '0' }}"
+         data-has-avoir="{{ '1' if avoirs else '0' }}"
          data-has-cachet="{{ '1' if has_cachet else '0' }}"
          {% if bl %}data-bl-num="{{ bl.numero }}"{% endif %}
-         title="Télécharger la facture PDF{% if avoirs %} (avoirs inclus){% endif %}">
+         title="Télécharger la facture PDF{% if avoirs %} + avoir{% endif %}">
         <i class="bi bi-download me-1"></i> Télécharger
       </a>
       <a href="{{ url_for('ventes.facture_imprimer', id=facture.id) }}"
          class="btn btn-outline-secondary js-facture-print"
          data-print-url="{{ url_for('ventes.facture_imprimer', id=facture.id) }}"
          data-has-bl="{{ '1' if bl else '0' }}"
+         data-has-avoir="{{ '1' if avoirs else '0' }}"
          data-has-cachet="{{ '1' if has_cachet else '0' }}"
          {% if bl %}data-bl-num="{{ bl.numero }}"{% endif %}>
         <i class="bi bi-printer me-1"></i> Aperçu

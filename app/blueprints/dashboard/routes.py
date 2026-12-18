@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 from ...extensions import db
+from ...models.avoir import Avoir
 from ...models.bon_livraison import BonLivraison
 from ...models.commande import CommandeFournisseur, LigneCommandeFournisseur
 from ...models.depense import Depense
@@ -137,6 +138,16 @@ def index():
         fids = [f.id for f in factures_recentes]
         for bl_row in BonLivraison.query.filter(BonLivraison.facture_id.in_(fids)).all():
             bl_par_facture[bl_row.facture_id] = bl_row
+    avoir_par_facture = {}
+    if factures_recentes:
+        fids = [f.id for f in factures_recentes]
+        for (fid,) in (
+            db.session.query(Avoir.facture_id)
+            .filter(Avoir.facture_id.in_(fids))
+            .distinct()
+            .all()
+        ):
+            avoir_par_facture[fid] = True
 
     top_produits = classement_produits(
         date(today.year, 1, 1),
@@ -248,6 +259,7 @@ def index():
         ca_evolution_mom=float(ca_evolution_mom),
         factures_recentes=factures_recentes,
         bl_par_facture=bl_par_facture,
+        avoir_par_facture=avoir_par_facture,
         top_produits=top_produits,
         commandes_fournisseur_attente=commandes_fournisseur_attente,
         alerts_count=alerts_count,
