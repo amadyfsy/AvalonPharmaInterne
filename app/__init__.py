@@ -405,6 +405,33 @@ def app(config_name='default'):
             from sqlalchemy import inspect, text
 
             inspector = inspect(db.engine)
+            if 'avoirs' in inspector.get_table_names():
+                avoir_columns = {c['name'] for c in inspector.get_columns('avoirs')}
+                if 'statut' not in avoir_columns:
+                    db.session.execute(text(
+                        "ALTER TABLE avoirs ADD COLUMN statut VARCHAR(20) NOT NULL DEFAULT 'ouvert'"
+                    ))
+                if 'bl_reglement_id' not in avoir_columns:
+                    db.session.execute(text(
+                        "ALTER TABLE avoirs ADD COLUMN bl_reglement_id INTEGER NULL"
+                    ))
+                if 'date_reglement' not in avoir_columns:
+                    db.session.execute(text(
+                        "ALTER TABLE avoirs ADD COLUMN date_reglement DATE NULL"
+                    ))
+                if 'regle_par' not in avoir_columns:
+                    db.session.execute(text(
+                        "ALTER TABLE avoirs ADD COLUMN regle_par INTEGER NULL"
+                    ))
+                db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            app.logger.warning('Colonnes statut/règlement non initialisées sur avoirs: %s', exc)
+
+        try:
+            from sqlalchemy import inspect, text
+
+            inspector = inspect(db.engine)
             if 'paiements_clients' in inspector.get_table_names():
                 paiement_columns = {c['name'] for c in inspector.get_columns('paiements_clients')}
                 if 'justificatif' not in paiement_columns:

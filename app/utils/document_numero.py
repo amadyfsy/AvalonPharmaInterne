@@ -140,7 +140,10 @@ def migrer_numeros_vers_yyyy_mm_nn(*, dry_run: bool = True) -> list[tuple[str, s
     for f in factures:
         if is_format_yyyy_mm_nn(f.numero):
             reserved.add(f.numero)
-            for bl in BonLivraison.query.filter_by(facture_id=f.id).all():
+            from .bl_helpers import bl_principal_pour_facture
+
+            bl = bl_principal_pour_facture(f.id)
+            if bl is not None:
                 if bl.numero != f.numero:
                     changes.append(("BL", bl.numero or "", f.numero))
                     if not dry_run:
@@ -156,14 +159,18 @@ def migrer_numeros_vers_yyyy_mm_nn(*, dry_run: bool = True) -> list[tuple[str, s
         if not dry_run:
             f.numero = new_num
             db.session.flush()
-            for bl in BonLivraison.query.filter_by(facture_id=f.id).all():
-                if bl.numero != new_num:
-                    changes.append(("BL", bl.numero or "", new_num))
-                    bl.numero = new_num
+            from .bl_helpers import bl_principal_pour_facture
+
+            bl = bl_principal_pour_facture(f.id)
+            if bl is not None and bl.numero != new_num:
+                changes.append(("BL", bl.numero or "", new_num))
+                bl.numero = new_num
         else:
-            for bl in BonLivraison.query.filter_by(facture_id=f.id).all():
-                if (bl.numero or "") != new_num:
-                    changes.append(("BL", bl.numero or "", new_num))
+            from .bl_helpers import bl_principal_pour_facture
+
+            bl = bl_principal_pour_facture(f.id)
+            if bl is not None and (bl.numero or "") != new_num:
+                changes.append(("BL", bl.numero or "", new_num))
 
     for bl in BonLivraison.query.filter(BonLivraison.facture_id.is_(None)).order_by(
         BonLivraison.date_livraison.asc(), BonLivraison.id.asc()

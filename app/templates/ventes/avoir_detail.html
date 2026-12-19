@@ -5,10 +5,24 @@
 {% block content %}
   <div class="page-header d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
+      <nav aria-label="fil d'ariane">
+        <ol class="breadcrumb mb-2">
+          <li class="breadcrumb-item"><a href="{{ url_for('ventes.avoirs') }}">Avoirs</a></li>
+          <li class="breadcrumb-item active" aria-current="page">{{ avoir.numero }}</li>
+        </ol>
+      </nav>
       <h1 class="page-title mb-1">Avoir {{ avoir.numero }}</h1>
       <p class="page-subtitle mb-0">
         {{ avoir.client.raison_sociale if avoir.client else '—' }}
         · {{ avoir.date_emission.strftime('%d/%m/%Y') if avoir.date_emission else '' }}
+        ·
+        {% if avoir.est_regle %}
+          <span class="badge bg-success">Réglé</span>
+        {% elif avoir.bl_reglement_id %}
+          <span class="badge bg-info text-dark">En traitement</span>
+        {% else %}
+          <span class="badge bg-warning text-dark">Ouvert</span>
+        {% endif %}
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -21,10 +35,77 @@
         <i class="bi bi-download me-1"></i> Télécharger
       </a>
       {% if avoir.bon_livraison %}
-        <a href="{{ url_for('ventes.bl_detail', id=avoir.bon_livraison.id) }}" class="btn btn-outline-success">BL</a>
+        <a href="{{ url_for('ventes.bl_detail', id=avoir.bon_livraison.id) }}" class="btn btn-outline-success">BL d’origine</a>
+      {% endif %}
+      {% if avoir.bl_reglement %}
+        <a href="{{ url_for('ventes.bl_detail', id=avoir.bl_reglement.id) }}" class="btn btn-outline-success">
+          BL {{ avoir.bl_reglement.numero }}
+        </a>
       {% endif %}
       {% if avoir.facture %}
         <a href="{{ url_for('ventes.facture_detail', id=avoir.facture.id) }}" class="btn btn-outline-primary">Facture {{ avoir.facture.numero }}</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">Traitement</div>
+    <div class="card-body">
+      {% if avoir.est_regle %}
+        <p class="mb-2">
+          Cet avoir est réglé
+          {% if avoir.date_reglement %} le {{ avoir.date_reglement.strftime('%d/%m/%Y') }}{% endif %}.
+          Les quantités ont été livrées via le BL de régularisation.
+        </p>
+        {% if avoir.bl_reglement %}
+          <a href="{{ url_for('ventes.bl_detail', id=avoir.bl_reglement.id) }}" class="btn btn-outline-success btn-sm">
+            Voir le BL {{ avoir.bl_reglement.numero }}
+          </a>
+        {% endif %}
+      {% elif avoir.bl_reglement %}
+        <p class="mb-2">
+          BL de régularisation
+          <a href="{{ url_for('ventes.bl_detail', id=avoir.bl_reglement.id) }}">{{ avoir.bl_reglement.numero }}</a>
+          — statut
+          {% if avoir.bl_reglement.statut == 'livre' %}
+            <span class="badge bg-success">Livré</span>
+          {% elif avoir.bl_reglement.statut == 'prepare' %}
+            <span class="badge bg-secondary">Préparé</span>
+          {% else %}
+            <span class="badge bg-info text-dark">{{ avoir.bl_reglement.statut }}</span>
+          {% endif %}
+        </p>
+        <p class="small text-muted mb-3">
+          Un avoir ne peut être marqué réglé qu’avec un BL livré. La livraison de ce BL clôture l’avoir automatiquement.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{{ url_for('ventes.bl_detail', id=avoir.bl_reglement.id) }}" class="btn btn-primary">
+            <i class="bi bi-truck me-1"></i> Ouvrir le BL
+          </a>
+          {% if peut_traiter and avoir.bl_reglement.statut == 'livre' %}
+            <form method="post" action="{{ url_for('ventes.avoir_regler', id=avoir.id) }}"
+                  onsubmit="return confirm('Marquer l’avoir {{ avoir.numero }} comme réglé ?');">
+              <button type="submit" class="btn btn-success">
+                <i class="bi bi-check-lg me-1"></i> Marquer réglé
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="mb-3">
+          Traitez cet avoir pour créer un bon de livraison des quantités non livrées.
+          Le BL d’origine de la facture conserve ses quantités nettes.
+        </p>
+        {% if peut_traiter %}
+          <form method="post" action="{{ url_for('ventes.avoir_traiter', id=avoir.id) }}"
+                onsubmit="return confirm('Créer le BL de régularisation pour l’avoir {{ avoir.numero }} ?');">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-truck me-1"></i> Traiter — créer le BL
+            </button>
+          </form>
+        {% else %}
+          <p class="small text-muted mb-0">Vous n’avez pas les droits pour traiter cet avoir.</p>
+        {% endif %}
       {% endif %}
     </div>
   </div>

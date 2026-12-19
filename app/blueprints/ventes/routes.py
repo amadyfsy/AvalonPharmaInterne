@@ -41,7 +41,13 @@ from ...utils.parametres_pdf import (
     pdf_company_context,
 )
 from ...utils.ventes_totaux import document_affiche_tva, montant_document_lettres
-from ...utils.bl_helpers import quantites_affichees_bl
+from ...utils.bl_helpers import (
+    avoir_pour_bl_reglement,
+    bl_principal_pour_facture,
+    ids_bl_reglement,
+    quantites_affichees_bl,
+    query_bl_principal,
+)
 from ...utils.pdf_merge import merge_pdf_bytes
 from ...utils.pdf_documents_reportlab import (
     build_avoir_pdf_bytesio,
@@ -834,8 +840,13 @@ def factures():
     bl_par_facture = {}
     if pagination.items:
         facture_ids = [f.id for f in pagination.items]
+        reglement_ids = ids_bl_reglement()
         for bl_row in BonLivraison.query.filter(BonLivraison.facture_id.in_(facture_ids)).all():
-            bl_par_facture[bl_row.facture_id] = bl_row
+            if bl_row.id in reglement_ids:
+                continue
+            prev = bl_par_facture.get(bl_row.facture_id)
+            if prev is None or bl_row.id < prev.id:
+                bl_par_facture[bl_row.facture_id] = bl_row
     avoir_par_facture = {}
     if pagination.items:
         facture_ids = [f.id for f in pagination.items]
@@ -1091,6 +1102,7 @@ def bl_detail(id):
         .first_or_404()
     )
     facture = Facture.query.get(bl.facture_id) if bl.facture_id else None
+    avoir_reglement = avoir_pour_bl_reglement(bl)
     avoirs = (
         Avoir.query.filter_by(facture_id=facture.id).order_by(Avoir.id.desc()).all()
         if facture
@@ -1101,6 +1113,7 @@ def bl_detail(id):
         bl=bl,
         facture=facture,
         avoirs=avoirs,
+        avoir_reglement=avoir_reglement,
         bl_qtes=quantites_affichees_bl(bl),
         has_cachet=has_cachet(),
     )
@@ -1173,17 +1186,142 @@ def avoir_detail(id):
             joinedload(Avoir.client),
             joinedload(Avoir.facture),
             joinedload(Avoir.bon_livraison),
+            joinedload(Avoir.bl_reglement),
             joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
         )
         .filter_by(id=id)
         .first_or_404()
     )
+    peut_traiter = user_has_permission(current_user, "ventes", "update")
     return render_template(
         "ventes/avoir_detail.html",
         avoir=avoir,
         format_fcfa=format_montant_espace,
         has_cachet=has_cachet(),
+        peut_traiter=peut_traiter,
     )
+
+
+AVOIRS_PAR_PAGE = 20
+_STATUTS_AVOIR = ("ouvert", "regle")
+
+
+@ventes_bp.route("/avoirs")
+@login_required
+@permission_required("ventes", "read")
+def avoirs():
+    q = (request.args.get("q") or "").strip()
+    statut = (request.args.get("statut") or "").strip()
+    page = request.args.get("page", 1, type=int)
+    if page < 1:
+        page = 1
+    if statut and statut not in _STATUTS_AVOIR:
+        statut = ""
+
+    query = Avoir.query.options(
+        joinedload(Avoir.client),
+        joinedload(Avoir.facture),
+        joinedload(Avoir.bl_reglement),
+    )
+    if q:
+        pattern = f"%{q}%"
+        query = query.outerjoin(Client, Avoir.client_id == Client.id).outerjoin(
+            Facture, Avoir.facture_id == Facture.id
+        ).filter(
+            or_(
+                Avoir.numero.ilike(pattern),
+                Client.raison_sociale.ilike(pattern),
+                Facture.numero.ilike(pattern),
+            )
+        )
+    if statut:
+        query = query.filter(Avoir.statut == statut)
+
+    pagination = (
+        query.order_by(
+            Avoir.date_emission.desc(),
+            Avoir.id.desc(),
+        )
+        .paginate(page=page, per_page=AVOIRS_PAR_PAGE, error_out=False)
+    )
+
+    ctx = dict(
+        avoirs=pagination.items,
+        pagination=pagination,
+        q=q,
+        statut_filtre=statut,
+        statuts_avoir=_STATUTS_AVOIR,
+        format_fcfa=format_montant_espace,
+        peut_traiter=user_has_permission(current_user, "ventes", "update"),
+        has_cachet=has_cachet(),
+    )
+    if request.args.get("partial") == "rows":
+        from flask import make_response
+
+        html = render_template("ventes/_avoirs_rows.html", **ctx)
+        resp = make_response(html)
+        resp.headers["X-Has-Next"] = "1" if pagination.has_next else "0"
+        return resp
+    return render_template("ventes/avoirs_index.html", **ctx)
+
+
+def _avoir_charge(id: int) -> Avoir:
+    return (
+        Avoir.query.options(
+            joinedload(Avoir.client),
+            joinedload(Avoir.facture),
+            joinedload(Avoir.bon_livraison),
+            joinedload(Avoir.bl_reglement),
+            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+        )
+        .filter_by(id=id)
+        .first_or_404()
+    )
+
+
+@ventes_bp.route("/avoirs/<int:id>/traiter", methods=["POST"])
+@login_required
+@permission_required("ventes", "update")
+def avoir_traiter(id):
+    from ...utils.avoir_service import creer_bl_reglement_avoir
+
+    avoir = _avoir_charge(id)
+    try:
+        bl = creer_bl_reglement_avoir(avoir, current_user.id)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+        return redirect(url_for("ventes.avoir_detail", id=id))
+    flash(
+        f"Avoir {avoir.numero} traité : BL {bl.numero} créé pour livrer les quantités en avoir. "
+        "Validez ce BL une fois la livraison faite — l’avoir sera alors marqué réglé.",
+        "success",
+    )
+    return redirect(url_for("ventes.bl_detail", id=bl.id))
+
+
+@ventes_bp.route("/avoirs/<int:id>/regler", methods=["POST"])
+@login_required
+@permission_required("ventes", "update")
+def avoir_regler(id):
+    from ...utils.avoir_service import regler_avoir
+
+    avoir = _avoir_charge(id)
+    try:
+        regler_avoir(avoir, current_user.id)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+        if avoir.bl_reglement_id:
+            return redirect(url_for("ventes.bl_detail", id=avoir.bl_reglement_id))
+        return redirect(url_for("ventes.avoir_detail", id=id))
+    flash(
+        f"Avoir {avoir.numero} marqué comme réglé. Le crédit a été levé sur la facture.",
+        "success",
+    )
+    return redirect(url_for("ventes.avoir_detail", id=id))
 
 
 # --- API AJAX pour les Lignes Dynamiques ---
@@ -1708,10 +1846,10 @@ def _replace_lignes_facture(facture_id, lignes_specs):
 
 
 def _bl_query_pour_facture(facture_id: int):
-    return BonLivraison.query.options(
+    return query_bl_principal(facture_id).options(
         joinedload(BonLivraison.lignes).joinedload(LigneBL.produit),
         joinedload(BonLivraison.client),
-    ).filter_by(facture_id=facture_id)
+    )
 
 
 def _peut_creer_bl_facture() -> bool:
@@ -1807,18 +1945,24 @@ def facture_detail(id):
         .all()
     )
     avoirs = (
-        Avoir.query.options(joinedload(Avoir.lignes))
+        Avoir.query.options(joinedload(Avoir.lignes), joinedload(Avoir.bl_reglement))
         .filter_by(facture_id=facture.id)
         .order_by(Avoir.id.desc())
         .all()
     )
-    total_avoirs = float(sum(float(a.total_ttc or 0) for a in avoirs))
+    total_avoirs = float(
+        sum(float(a.total_ttc or 0) for a in avoirs if not a.est_regle)
+    )
+    total_avoirs_regles = float(
+        sum(float(a.total_ttc or 0) for a in avoirs if a.est_regle)
+    )
     return render_template(
         "ventes/facture_detail.html",
         facture=facture,
         bl=bl,
         avoirs=avoirs,
         total_avoirs=total_avoirs,
+        total_avoirs_regles=total_avoirs_regles,
         proforma_src=proforma,
         depenses_liees=depenses_liees,
         depenses_liees_total=depenses_liees_total,
@@ -1844,7 +1988,7 @@ def facture_creer_bl(id):
     if facture.statut == "annulee":
         flash("Impossible de créer un BL pour une facture annulée.", "warning")
         return redirect(url_for("ventes.facture_detail", id=id))
-    existing = BonLivraison.query.filter_by(facture_id=id).first()
+    existing = bl_principal_pour_facture(id)
     if existing:
         flash(f"Cette facture a déjà le bon de livraison {existing.numero}.", "info")
         return redirect(url_for("ventes.bl_detail", id=existing.id))
@@ -1946,7 +2090,7 @@ def _ctx_form_vente_edit_facture(facture):
         depense_categories[0] if depense_categories else None
     )
     clients = [facture.client] if facture.client else []
-    bl_lie = BonLivraison.query.filter_by(facture_id=facture.id).first()
+    bl_lie = bl_principal_pour_facture(facture.id)
     prefill_lignes = []
     for ligne in sorted(facture.lignes or [], key=lambda x: x.id or 0):
         prod = ligne.produit
@@ -2044,7 +2188,7 @@ def modifier_facture(id):
             # Expire pour relire lignes + client (si changé) lors du sync BL
             db.session.expire(facture, ["lignes", "client"])
 
-            bl_lie = BonLivraison.query.filter_by(facture_id=facture.id).first()
+            bl_lie = bl_principal_pour_facture(facture.id)
             created_bl = False
             adresse_form = (request.form.get("adresse_livraison") or "").strip() or None
             if bl_lie is None:
@@ -2142,7 +2286,7 @@ def annuler_facture(id):
         flash(f"La facture {facture.numero} est déjà annulée.", "info")
         return redirect(url_for("ventes.facture_detail", id=id))
 
-    bl = BonLivraison.query.filter_by(facture_id=id).first()
+    bl = bl_principal_pour_facture(id)
     try:
         facture.statut = "annulee"
         db.session.commit()
@@ -2357,9 +2501,19 @@ def valider_bl(id):
                 db.session.add(stock)
             stock.quantite_disponible = int(total)
             stock.dernier_mouvement = datetime.utcnow()
-            
+
+        from ...utils.avoir_service import marquer_avoirs_regles_pour_bl
+
+        avoirs_regles = marquer_avoirs_regles_pour_bl(bl, current_user.id)
         db.session.commit()
-        flash(f'Le BL {bl.numero} a été marqué comme livré. Les sorties de stock ont été enregistrées.', 'success')
+        msg = f'Le BL {bl.numero} a été marqué comme livré. Les sorties de stock ont été enregistrées.'
+        if avoirs_regles:
+            nums = ", ".join(a.numero for a in avoirs_regles)
+            msg += f" Avoir(s) {nums} marqué(s) comme réglé(s)."
+        flash(msg, 'success')
+        avoir_reg = Avoir.query.filter_by(bl_reglement_id=bl.id).first()
+        if avoir_reg:
+            return redirect(url_for("ventes.avoir_detail", id=avoir_reg.id))
     except Exception as e:
         db.session.rollback()
         flash(f"Erreur lors de la livraison: {str(e)}", "danger")
@@ -2421,12 +2575,19 @@ def _arg_bool(name: str) -> bool:
     return request.args.get(name, "0").lower() in ("1", "true", "oui", "yes")
 
 
+def _arg_bool_default(name: str, default: bool) -> bool:
+    if name not in request.args:
+        return default
+    return _arg_bool(name)
+
+
 @ventes_bp.route("/factures/<int:id>/imprimer")
 @login_required
 @permission_required("ventes", "read")
 def facture_imprimer(id):
     """Aperçu navigateur + impression (window.print), style document papier."""
     avec_bl = _arg_bool("avec_bl")
+    avec_avoir = _arg_bool_default("avec_avoir", True)
     avec_cachet = _arg_bool("avec_cachet") and has_cachet()
     facture = (
         Facture.query.options(
@@ -2436,17 +2597,25 @@ def facture_imprimer(id):
         .filter_by(id=id)
         .first_or_404()
     )
-    bl = BonLivraison.query.options(
-        joinedload(BonLivraison.client),
-        joinedload(BonLivraison.lignes).joinedload(LigneBL.produit),
-        joinedload(BonLivraison.lignes).joinedload(LigneBL.lot),
-    ).filter_by(facture_id=id).first() if avec_bl else None
+    bl = None
+    if avec_bl:
+        principal = bl_principal_pour_facture(id)
+        if principal:
+            bl = (
+                BonLivraison.query.options(
+                    joinedload(BonLivraison.client),
+                    joinedload(BonLivraison.lignes).joinedload(LigneBL.produit),
+                    joinedload(BonLivraison.lignes).joinedload(LigneBL.lot),
+                )
+                .filter_by(id=principal.id)
+                .first()
+            )
 
     ctx = merge_browser_print_logo(_ctx_pdf_vente_ht(facture))
     dp = ctx["doc_params"]
     lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
     inclure_bl = bool(avec_bl and bl)
-    avoirs = _avoirs_pour_facture(id)
+    avoirs = _avoirs_pour_facture(id) if avec_avoir else []
     avoirs_print = []
     for av in avoirs:
         av_ctx = _ctx_pdf_vente_ht(av)
@@ -2582,8 +2751,9 @@ def proforma_pdf(id):
 @login_required
 @permission_required("ventes", "read")
 def facture_pdf(id):
-    """Téléchargement PDF — page(s) avoir jointes comme le BL ; option avec_bl=1."""
+    """Téléchargement PDF — options avec_bl=1 et avec_avoir=1 (défaut si paramètre absent)."""
     avec_bl = _arg_bool("avec_bl")
+    avec_avoir = _arg_bool_default("avec_avoir", True)
     avec_cachet = _arg_bool("avec_cachet")
     facture = (
         Facture.query.options(
@@ -2595,16 +2765,18 @@ def facture_pdf(id):
     )
     bl = None
     if avec_bl:
-        bl = (
-            BonLivraison.query.options(
-                joinedload(BonLivraison.client),
-                joinedload(BonLivraison.lignes).joinedload(LigneBL.produit),
-                joinedload(BonLivraison.lignes).joinedload(LigneBL.lot),
+        principal = bl_principal_pour_facture(id)
+        if principal:
+            bl = (
+                BonLivraison.query.options(
+                    joinedload(BonLivraison.client),
+                    joinedload(BonLivraison.lignes).joinedload(LigneBL.produit),
+                    joinedload(BonLivraison.lignes).joinedload(LigneBL.lot),
+                )
+                .filter_by(id=principal.id)
+                .first()
             )
-            .filter_by(facture_id=id)
-            .first()
-        )
-    avoirs = _avoirs_pour_facture(id)
+    avoirs = _avoirs_pour_facture(id) if avec_avoir else []
 
     ctx = _ctx_pdf_vente_ht(facture)
     dp = ctx["doc_params"]
@@ -2622,8 +2794,18 @@ def facture_pdf(id):
             cachet_path=cachet_path,
             avec_cachet=bool(cachet_path),
         )
-        # Même principe que le BL : page(s) avoir ajoutée(s) après la facture.
+        # Ordre du dossier : facture, puis BL, puis page(s) avoir.
         parts = [pdf_io]
+        if bl:
+            parts.append(
+                build_bl_pdf_bytesio(
+                    bl,
+                    dp,
+                    logo_path,
+                    cachet_path=cachet_path,
+                    avec_cachet=bool(cachet_path),
+                )
+            )
         for av in avoirs:
             av_ctx = _ctx_pdf_vente_ht(av)
             parts.append(
@@ -2634,16 +2816,6 @@ def facture_pdf(id):
                     format_montant_espace,
                     logo_path,
                     _date_lieu_fr(av.date_emission, lieu),
-                    cachet_path=cachet_path,
-                    avec_cachet=bool(cachet_path),
-                )
-            )
-        if bl:
-            parts.append(
-                build_bl_pdf_bytesio(
-                    bl,
-                    dp,
-                    logo_path,
                     cachet_path=cachet_path,
                     avec_cachet=bool(cachet_path),
                 )
@@ -2659,10 +2831,10 @@ def facture_pdf(id):
         return redirect(url_for("ventes.facture_detail", id=id))
 
     prefix_parts = ["Facture"]
-    if avoirs:
-        prefix_parts.append("Avoir" if len(avoirs) == 1 else "Avoirs")
     if bl:
         prefix_parts.append("BL")
+    if avoirs:
+        prefix_parts.append("Avoir" if len(avoirs) == 1 else "Avoirs")
     prefix = "+".join(prefix_parts)
     return send_file(
         pdf_io,

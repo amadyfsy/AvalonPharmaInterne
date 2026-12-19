@@ -181,8 +181,12 @@
               {% endif %}
             </dd>
             {% if total_avoirs %}
-              <dt class="col-5">Avoirs</dt>
+              <dt class="col-5">Avoirs ouverts</dt>
               <dd class="col-7 text-success">− {{ format_fcfa(total_avoirs) }} FCFA</dd>
+            {% endif %}
+            {% if total_avoirs_regles %}
+              <dt class="col-5">Avoirs réglés</dt>
+              <dd class="col-7 text-muted">{{ format_fcfa(total_avoirs_regles) }} FCFA</dd>
             {% endif %}
             <dt class="col-5">Reste à payer</dt>
             <dd class="col-7 fw-semibold {% if facture.reste_a_payer and facture.reste_a_payer|float > 0 %}text-danger{% else %}text-success{% endif %}">
@@ -382,7 +386,7 @@
       <div>
         <span class="text-muted">Total facturé :</span> <strong>{{ format_fcfa(facture.total_ttc) }} FCFA</strong>
         {% if total_avoirs %}
-          · <span class="text-muted">Avoirs :</span> <strong class="text-success">− {{ format_fcfa(total_avoirs) }} FCFA</strong>
+          · <span class="text-muted">Avoirs ouverts :</span> <strong class="text-success">− {{ format_fcfa(total_avoirs) }} FCFA</strong>
         {% endif %}
         · <span class="text-muted">Total payé :</span> <strong class="text-success">{{ format_fcfa(facture.montant_paye) }} FCFA</strong>
       </div>
@@ -403,9 +407,16 @@
           <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
               <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="fw-medium text-decoration-none">{{ a.numero }}</a>
+              {% if a.est_regle %}
+                <span class="badge bg-success ms-1">Réglé</span>
+              {% elif a.bl_reglement_id %}
+                <span class="badge bg-info text-dark ms-1">En traitement</span>
+              {% else %}
+                <span class="badge bg-warning text-dark ms-1">Ouvert</span>
+              {% endif %}
               <div class="small text-muted">{{ a.date_emission.strftime('%d/%m/%Y') if a.date_emission else '' }}{% if a.motif %} — {{ a.motif }}{% endif %}</div>
             </div>
-            <span class="fw-semibold">{{ format_fcfa(a.total_ttc) }} FCFA</span>
+            <span class="fw-semibold {% if a.est_regle %}text-muted{% endif %}">{{ format_fcfa(a.total_ttc) }} FCFA</span>
           </li>
         {% endfor %}
       </ul>

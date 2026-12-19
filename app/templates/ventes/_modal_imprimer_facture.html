@@ -18,10 +18,17 @@
           </label>
         </div>
         <div class="d-grid gap-2">
-          <button type="button" class="btn btn-outline-primary text-start js-facture-print-choice" id="btnFactureSeule" data-avec-bl="0">
+          <button type="button" class="btn btn-primary text-start js-facture-print-choice d-none" id="btnFactureBlAvoir" data-avec-bl="1" data-avec-avoir="1">
+            <i class="bi bi-files me-2"></i>Facture + BL + Avoir
+            <span class="d-block small fw-normal opacity-75" id="modalImprimerBlAvoirNum"></span>
+          </button>
+          <button type="button" class="btn btn-outline-primary text-start js-facture-print-choice d-none" id="btnFactureAvecAvoir" data-avec-bl="0" data-avec-avoir="1">
+            <i class="bi bi-file-earmark-minus me-2"></i>Facture + avoir
+          </button>
+          <button type="button" class="btn btn-outline-primary text-start js-facture-print-choice" id="btnFactureSeule" data-avec-bl="0" data-avec-avoir="0">
             <i class="bi bi-file-earmark-text me-2"></i>Facture seule
           </button>
-          <button type="button" class="btn btn-primary text-start js-facture-print-choice d-none" id="btnFactureAvecBl" data-avec-bl="1">
+          <button type="button" class="btn btn-primary text-start js-facture-print-choice d-none" id="btnFactureAvecBl" data-avec-bl="1" data-avec-avoir="0">
             <i class="bi bi-files me-2"></i>Facture + bon de livraison
             <span class="d-block small fw-normal opacity-75" id="modalImprimerBlNum"></span>
           </button>

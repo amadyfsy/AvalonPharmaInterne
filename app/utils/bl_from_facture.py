@@ -106,7 +106,9 @@ def aligner_bl_sur_facture(
     from .avoir_service import quantite_nette_livraison, quantites_avoir_par_produit
 
     if bl is None:
-        bl = BonLivraison.query.filter_by(facture_id=facture.id).first()
+        from .bl_helpers import bl_principal_pour_facture
+
+        bl = bl_principal_pour_facture(facture.id)
     if bl is None:
         return assurer_bl_pour_facture(
             facture,
@@ -195,7 +197,9 @@ def assurer_bl_pour_facture(
     Si un BL existe déjà, les lignes sont réalignées tant qu’il est encore « préparé ».
     Sinon un BL est créé avec le même numéro que la facture.
     """
-    existing = BonLivraison.query.filter_by(facture_id=facture.id).first()
+    from .bl_helpers import bl_principal_pour_facture
+
+    existing = bl_principal_pour_facture(facture.id)
     if existing:
         # Toujours coller le client de la facture
         client_changed = int(existing.client_id or 0) != int(facture.client_id or 0)

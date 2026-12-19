@@ -9,13 +9,23 @@
   var pendingMode = 'print'; // print | download
   var pendingDocType = 'facture'; // facture | bl
   var pendingHasAvoir = false;
+  var pendingHasBl = false;
   var btnSeul = document.getElementById('btnFactureSeule');
   var btnAvecBl = document.getElementById('btnFactureAvecBl');
+  var btnAvecAvoir = document.getElementById('btnFactureAvecAvoir');
+  var btnBlAvoir = document.getElementById('btnFactureBlAvoir');
   var blNumEl = document.getElementById('modalImprimerBlNum');
+  var blAvoirNumEl = document.getElementById('modalImprimerBlAvoirNum');
   var titleEl = document.getElementById('modalImprimerFactureLabel');
   var descEl = document.getElementById('modalImprimerFactureDesc');
   var cachetWrap = document.getElementById('modalCachetWrap');
   var cachetCb = document.getElementById('modalAvecCachet');
+
+  function setPrimary(btn, isPrimary) {
+    if (!btn) return;
+    btn.classList.toggle('btn-primary', isPrimary);
+    btn.classList.toggle('btn-outline-primary', !isPrimary);
+  }
 
   function setModalCopy(mode, docType) {
     var isBl = docType === 'bl';
@@ -46,10 +56,14 @@
         descEl.textContent = isDl
           ? 'Choisissez les options du PDF à télécharger.'
           : 'Choisissez les options du document à imprimer.';
+      } else if (pendingHasAvoir && pendingHasBl) {
+        descEl.textContent = isDl
+          ? 'Formule proposée par défaut : facture, bon de livraison et avoir.'
+          : 'Formule proposée par défaut : facture, bon de livraison et avoir.';
       } else if (pendingHasAvoir) {
         descEl.textContent = isDl
-          ? 'La page avoir sera jointe au PDF, comme le bon de livraison.'
-          : 'La page avoir sera jointe au document, comme le bon de livraison.';
+          ? 'Cette facture a un avoir : vous pouvez joindre la page avoir.'
+          : 'Cette facture a un avoir : vous pouvez joindre la page avoir.';
       } else {
         descEl.textContent = isDl
           ? 'Choisissez le contenu du PDF à télécharger.'
@@ -60,8 +74,6 @@
       if (isBl || isProforma || isAvoir) {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>'
           + (isDl ? 'Télécharger' : 'Continuer');
-      } else if (pendingHasAvoir) {
-        btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture + avoir';
       } else {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture seule';
       }
@@ -75,18 +87,19 @@
     return cachetCb.checked ? '1' : '0';
   }
 
-  function buildUrl(base, avecBl) {
+  function buildUrl(base, avecBl, avecAvoir) {
     var sep = base.indexOf('?') >= 0 ? '&' : '?';
     var url = base + sep + 'avec_cachet=' + cachetParam();
     if (pendingDocType === 'facture') {
       url += '&avec_bl=' + (avecBl ? '1' : '0');
+      url += '&avec_avoir=' + (avecAvoir ? '1' : '0');
     }
     return url;
   }
 
-  function openUrl(avecBl) {
+  function openUrl(avecBl, avecAvoir) {
     if (!pendingBaseUrl) return;
-    var url = buildUrl(pendingBaseUrl, avecBl);
+    var url = buildUrl(pendingBaseUrl, avecBl, avecAvoir);
     if (pendingMode === 'download') {
       window.location.href = url;
     } else {
@@ -107,6 +120,33 @@
     }
   }
 
+  function showChoice(btn, visible) {
+    if (!btn) return;
+    btn.classList.toggle('d-none', !visible);
+  }
+
+  function prepareFactureChoices(hasBl, hasAvoir, blNum) {
+    var combo = hasBl && hasAvoir;
+    showChoice(btnBlAvoir, combo);
+    showChoice(btnAvecAvoir, hasAvoir);
+    showChoice(btnAvecBl, hasBl);
+    showChoice(btnSeul, true);
+    if (blNumEl) blNumEl.textContent = blNum ? 'BL ' + blNum : '';
+    if (blAvoirNumEl) blAvoirNumEl.textContent = blNum ? 'BL ' + blNum : '';
+
+    setPrimary(btnBlAvoir, combo);
+    setPrimary(btnAvecAvoir, hasAvoir && !hasBl);
+    setPrimary(btnAvecBl, hasBl && !hasAvoir);
+    setPrimary(btnSeul, !hasBl && !hasAvoir);
+
+    var grid = modalEl.querySelector('.d-grid');
+    if (grid) {
+      if (combo && btnBlAvoir) grid.insertBefore(btnBlAvoir, grid.firstChild);
+      else if (hasAvoir && !hasBl && btnAvecAvoir) grid.insertBefore(btnAvecAvoir, grid.firstChild);
+      else if (hasBl && btnAvecBl) grid.insertBefore(btnAvecBl, grid.firstChild);
+    }
+  }
+
   function handleClick(el, mode) {
     var docType = el.getAttribute('data-doc-type') || 'facture';
     var hasBl = docType === 'facture' && el.getAttribute('data-has-bl') === '1';
@@ -119,12 +159,32 @@
     pendingMode = mode;
     pendingDocType = docType;
     pendingHasAvoir = hasAvoir;
+    pendingHasBl = hasBl;
     setModalCopy(mode, docType);
     prepareCachet(el);
 
-    // Toujours ouvrir la modale si BL, avoir ou cachet à choisir
+    if (docType !== 'facture') {
+      if (!hasCachet) {
+        var simpleUrl = buildUrl(baseUrl, false, false);
+        if (mode === 'download') {
+          window.location.href = simpleUrl;
+        } else {
+          window.open(simpleUrl, '_blank', 'noopener');
+        }
+        return;
+      }
+      pendingBaseUrl = baseUrl;
+      prepareFactureChoices(false, false, '');
+      if (btnSeul) {
+        btnSeul.setAttribute('data-avec-bl', '0');
+        btnSeul.setAttribute('data-avec-avoir', '0');
+      }
+      if (modal) modal.show();
+      return;
+    }
+
     if (!hasBl && !hasAvoir && !hasCachet) {
-      var url = buildUrl(baseUrl, false);
+      var url = buildUrl(baseUrl, false, false);
       if (mode === 'download') {
         window.location.href = url;
       } else {
@@ -135,23 +195,13 @@
 
     pendingBaseUrl = baseUrl;
     var blNum = el.getAttribute('data-bl-num') || '';
-    if (btnAvecBl) {
-      if (hasBl) {
-        btnAvecBl.classList.remove('d-none');
-        if (blNumEl) blNumEl.textContent = blNum ? 'BL ' + blNum : '';
-      } else {
-        btnAvecBl.classList.add('d-none');
-      }
-    }
+    prepareFactureChoices(hasBl, hasAvoir, blNum);
     if (modal) {
       modal.show();
     } else {
-      var choix = hasBl
-        ? window.confirm(
-            'Inclure le bon de livraison dans le même document ?\n\nOK = Facture + BL\nAnnuler = Facture seule'
-          )
-        : false;
-      openUrl(choix);
+      var defBl = hasBl;
+      var defAvoir = hasAvoir;
+      openUrl(defBl, defAvoir);
     }
   }
 
@@ -170,7 +220,10 @@
     }
     var choiceBtn = e.target.closest('.js-facture-print-choice');
     if (choiceBtn) {
-      openUrl(choiceBtn.getAttribute('data-avec-bl') === '1');
+      openUrl(
+        choiceBtn.getAttribute('data-avec-bl') === '1',
+        choiceBtn.getAttribute('data-avec-avoir') === '1'
+      );
     }
   });
 })();

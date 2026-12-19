@@ -136,8 +136,15 @@ def index():
     bl_par_facture = {}
     if factures_recentes:
         fids = [f.id for f in factures_recentes]
+        from ...utils.bl_helpers import ids_bl_reglement
+
+        reglement_ids = ids_bl_reglement()
         for bl_row in BonLivraison.query.filter(BonLivraison.facture_id.in_(fids)).all():
-            bl_par_facture[bl_row.facture_id] = bl_row
+            if bl_row.id in reglement_ids:
+                continue
+            prev = bl_par_facture.get(bl_row.facture_id)
+            if prev is None or bl_row.id < prev.id:
+                bl_par_facture[bl_row.facture_id] = bl_row
     avoir_par_facture = {}
     if factures_recentes:
         fids = [f.id for f in factures_recentes]

@@ -11,7 +11,7 @@
 
   <div class="invoice-toolbar no-print">
     <span class="invoice-toolbar__title">
-      Aperçu — Facture {{ facture.numero }}{% if avoirs_print %} + avoir{% if avoirs_print|length > 1 %}s{% endif %}{% endif %}{% if avec_bl and bl %} + BL {{ bl.numero }}{% endif %}
+      Aperçu — Facture {{ facture.numero }}{% if avec_bl and bl %} + BL {{ bl.numero }}{% endif %}{% if avoirs_print %} + avoir{% if avoirs_print|length > 1 %}s{% endif %}{% endif %}
     </span>
     <div class="invoice-toolbar__actions">
       <button type="button" class="invoice-btn invoice-btn--primary" onclick="printInvoice()">
@@ -200,11 +200,11 @@
         </div>
       {% endfor %}
 
-      {% if avoirs_print %}
-        {% include 'ventes/_avoir_impression_pages.html' %}
-      {% endif %}
       {% if avec_bl and bl %}
         {% include 'ventes/_bl_impression_pages.html' %}
+      {% endif %}
+      {% if avoirs_print %}
+        {% include 'ventes/_avoir_impression_pages.html' %}
       {% endif %}
     </div>
   </div>

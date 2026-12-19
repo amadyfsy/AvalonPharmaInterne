@@ -1,0 +1,59 @@
+{% macro badge_statut_avoir(av) -%}
+  {% if av.est_regle %}
+    <span class="badge bg-success">Réglé</span>
+  {% elif av.bl_reglement_id %}
+    <span class="badge bg-info text-dark">En traitement</span>
+  {% else %}
+    <span class="badge bg-warning text-dark">Ouvert</span>
+  {% endif %}
+{%- endmacro %}
+
+<tr class="d-none" data-batch-has-next="{{ '1' if pagination.has_next else '0' }}" aria-hidden="true"></tr>
+{% for a in avoirs %}
+  <tr>
+    <td>
+      <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="fw-semibold text-decoration-none">
+        {{ a.numero }}
+      </a>
+    </td>
+    <td>{{ a.client.raison_sociale if a.client else '—' }}</td>
+    <td>
+      {% if a.facture %}
+        <a href="{{ url_for('ventes.facture_detail', id=a.facture.id) }}" class="text-decoration-none">{{ a.facture.numero }}</a>
+      {% else %}—{% endif %}
+    </td>
+    <td>{{ a.date_emission.strftime('%d/%m/%Y') if a.date_emission else '' }}</td>
+    <td>{{ badge_statut_avoir(a) }}</td>
+    <td>
+      {% if a.bl_reglement %}
+        <a href="{{ url_for('ventes.bl_detail', id=a.bl_reglement.id) }}" class="text-decoration-none">{{ a.bl_reglement.numero }}</a>
+      {% else %}
+        <span class="text-muted">—</span>
+      {% endif %}
+    </td>
+    <td class="text-end">{{ format_fcfa(a.total_ttc) }} FCFA</td>
+    <td class="text-end">
+      <div class="btn-group btn-group-sm" role="group">
+        <a class="btn btn-outline-secondary" href="{{ url_for('ventes.avoir_detail', id=a.id) }}" title="Voir">
+          <i class="bi bi-eye"></i>
+        </a>
+        {% if peut_traiter and not a.est_regle and not a.bl_reglement_id %}
+          <form method="post" action="{{ url_for('ventes.avoir_traiter', id=a.id) }}" class="d-inline"
+                onsubmit="return confirm('Créer le BL de régularisation pour l’avoir {{ a.numero }} ?');">
+            <button type="submit" class="btn btn-outline-primary" title="Traiter">
+              <i class="bi bi-truck"></i>
+            </button>
+          </form>
+        {% endif %}
+        {% if peut_traiter and not a.est_regle and a.bl_reglement and a.bl_reglement.statut == 'livre' %}
+          <form method="post" action="{{ url_for('ventes.avoir_regler', id=a.id) }}" class="d-inline"
+                onsubmit="return confirm('Marquer l’avoir {{ a.numero }} comme réglé ?');">
+            <button type="submit" class="btn btn-outline-success" title="Marquer réglé">
+              <i class="bi bi-check-lg"></i>
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </td>
+  </tr>
+{% endfor %}

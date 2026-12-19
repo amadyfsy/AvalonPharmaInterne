@@ -51,6 +51,10 @@
         <i class="bi bi-truck"></i>
         <span>Bons de livraison</span>
       </a>
+      <a href="{{ url_for('ventes.avoirs') }}" class="nav-link{% if request.endpoint and (request.endpoint == 'ventes.avoirs' or request.endpoint.startswith('ventes.avoir')) %} active{% endif %}">
+        <i class="bi bi-file-earmark-minus"></i>
+        <span>Avoirs</span>
+      </a>
     </div>
 
     <div class="nav-section">

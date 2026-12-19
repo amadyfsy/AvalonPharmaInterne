@@ -20,17 +20,37 @@ class Avoir(db.Model):
     total_ttc = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    statut = db.Column(db.String(20), nullable=False, default="ouvert", index=True)
+    bl_reglement_id = db.Column(
+        db.Integer, db.ForeignKey("bons_livraison.id"), nullable=True, index=True
+    )
+    date_reglement = db.Column(db.Date, nullable=True)
+    regle_par = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
     facture = db.relationship("Facture", backref=db.backref("avoirs", lazy="dynamic"))
-    bon_livraison = db.relationship("BonLivraison", backref=db.backref("avoirs", lazy="dynamic"))
+    bon_livraison = db.relationship(
+        "BonLivraison",
+        foreign_keys=[bl_id],
+        backref=db.backref("avoirs", lazy="dynamic"),
+    )
+    bl_reglement = db.relationship("BonLivraison", foreign_keys=[bl_reglement_id])
     client = db.relationship("Client")
-    createur = db.relationship("User")
+    createur = db.relationship("User", foreign_keys=[created_by])
+    regleur = db.relationship("User", foreign_keys=[regle_par])
     lignes = db.relationship(
         "LigneAvoir",
         backref="avoir",
         lazy=True,
         cascade="all, delete-orphan",
     )
+
+    @property
+    def est_regle(self) -> bool:
+        return (self.statut or "ouvert") == "regle"
+
+    @property
+    def est_ouvert(self) -> bool:
+        return not self.est_regle
 
 
 class LigneAvoir(db.Model):

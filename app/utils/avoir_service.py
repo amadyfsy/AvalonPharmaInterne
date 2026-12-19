@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from ..extensions import db
 from ..models.avoir import Avoir, LigneAvoir
@@ -14,23 +14,29 @@ from ..models.facture import Facture, LigneFacture
 from ..models.paiement_client import PaiementClient
 from ..models.produit import Lot, Produit
 from ..models.stock import MouvementStock, Stock
+from .bl_helpers import bl_principal_pour_facture
 
 
 def _q2(value) -> Decimal:
     return Decimal(value or 0).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _filtre_avoir_ouvert():
+    return or_(Avoir.statut.is_(None), Avoir.statut != "regle")
+
+
 def total_avoirs_ttc(facture_id: int) -> Decimal:
+    """Crédit encore ouvert : les avoirs réglés ne diminuent plus le reste à payer."""
     total = (
         db.session.query(func.coalesce(func.sum(Avoir.total_ttc), 0))
-        .filter(Avoir.facture_id == facture_id)
+        .filter(Avoir.facture_id == facture_id, _filtre_avoir_ouvert())
         .scalar()
     )
     return _q2(total)
 
 
 def ajuster_solde_facture(facture: Facture) -> None:
-    """Reste à payer = total TTC − avoirs − paiements."""
+    """Reste à payer = total TTC − avoirs ouverts − paiements."""
     if not facture or facture.statut in ("brouillon", "annulee"):
         return
     total_paye = (
@@ -212,7 +218,7 @@ def quantite_nette_livraison(qte_facture: int, produit_id: int, avoirs: dict[int
 
 def repercuter_avoirs_sur_bl(facture: Facture) -> None:
     """Aligne un BL déjà existant. N'en crée pas un nouveau."""
-    bl = BonLivraison.query.filter_by(facture_id=facture.id).first()
+    bl = bl_principal_pour_facture(facture.id)
     if bl is None:
         return
     if bl.statut == "prepare":
@@ -261,7 +267,7 @@ def creer_avoir_depuis_facture(
     if not lignes:
         raise ValueError("Indiquez une quantité supérieure à 0 pour au moins un produit.")
 
-    bl = BonLivraison.query.filter_by(facture_id=facture.id).first()
+    bl = bl_principal_pour_facture(facture.id)
     today = date.today()
     avoir = Avoir(
         numero=_prochain_numero_avoir(today),
@@ -274,6 +280,7 @@ def creer_avoir_depuis_facture(
         tva_montant=Decimal("0.00"),
         total_ttc=Decimal("0.00"),
         created_by=user_id,
+        statut="ouvert",
     )
     db.session.add(avoir)
     db.session.flush()
@@ -393,6 +400,7 @@ def enregistrer_livraison_avec_avoir(
             tva_montant=Decimal("0.00"),
             total_ttc=Decimal("0.00"),
             created_by=user_id,
+            statut="ouvert",
         )
         db.session.add(avoir)
         db.session.flush()
@@ -420,3 +428,112 @@ def enregistrer_livraison_avec_avoir(
 
     _recompute_client_solde(facture.client_id)
     return avoir
+
+
+def _adresse_reglement(avoir: Avoir) -> str:
+    from .bl_from_facture import adresse_livraison_depuis_client
+
+    bl_origine = avoir.bon_livraison or (
+        bl_principal_pour_facture(avoir.facture_id) if avoir.facture_id else None
+    )
+    if bl_origine and (bl_origine.adresse_livraison or "").strip():
+        return bl_origine.adresse_livraison.strip()
+    client = avoir.client or (avoir.facture.client if avoir.facture else None)
+    return adresse_livraison_depuis_client(client, None)
+
+
+def creer_bl_reglement_avoir(avoir: Avoir, user_id: int) -> BonLivraison:
+    """
+    Crée le BL complémentaire qui livrera les quantités de l’avoir.
+    Le BL d’origine de la facture reste inchangé (quantités nettes).
+    """
+    if avoir.est_regle:
+        raise ValueError("Cet avoir est déjà réglé.")
+    if avoir.bl_reglement_id:
+        existing = BonLivraison.query.get(avoir.bl_reglement_id)
+        if existing:
+            return existing
+    facture = avoir.facture or Facture.query.get(avoir.facture_id)
+    if facture is None:
+        raise ValueError("Facture introuvable pour cet avoir.")
+    if facture.statut == "annulee":
+        raise ValueError("Impossible de traiter un avoir d’une facture annulée.")
+
+    lignes = [l for l in (avoir.lignes or []) if int(l.quantite or 0) > 0]
+    if not lignes:
+        raise ValueError("Cet avoir n’a aucune quantité à livrer.")
+
+    from .document_numero import prochain_numero_document
+
+    today = date.today()
+    bl = BonLivraison(
+        numero=prochain_numero_document(today),
+        facture_id=facture.id,
+        client_id=avoir.client_id,
+        date_livraison=today,
+        adresse_livraison=_adresse_reglement(avoir),
+        statut="prepare",
+        notes=(
+            f"Régularisation de l’avoir {avoir.numero}"
+            f" — facture {facture.numero}"
+        ),
+    )
+    db.session.add(bl)
+    db.session.flush()
+    for ligne in lignes:
+        db.session.add(
+            LigneBL(
+                bl_id=bl.id,
+                produit_id=ligne.produit_id,
+                quantite_commandee=int(ligne.quantite),
+                quantite_livree=0,
+            )
+        )
+    avoir.bl_reglement_id = bl.id
+    db.session.flush()
+    return bl
+
+
+def regler_avoir(avoir: Avoir, user_id: int) -> Avoir:
+    """
+    Marque l’avoir comme réglé.
+    Exige un BL de régularisation déjà livré : les marchandises ont alors été remises.
+    Le crédit d’avoir est levé et le reste à payer de la facture est recalculé.
+    """
+    if avoir.est_regle:
+        return avoir
+    if not avoir.bl_reglement_id:
+        raise ValueError(
+            "Un avoir réglé doit avoir un bon de livraison. Traitez d’abord l’avoir pour créer le BL."
+        )
+    bl = BonLivraison.query.get(avoir.bl_reglement_id)
+    if bl is None:
+        raise ValueError("Le bon de livraison de régularisation est introuvable.")
+    if bl.statut != "livre":
+        raise ValueError(
+            f"Livrez d’abord le BL {bl.numero} avant de marquer l’avoir comme réglé."
+        )
+    avoir.statut = "regle"
+    avoir.date_reglement = date.today()
+    avoir.regle_par = user_id
+    facture = avoir.facture or Facture.query.get(avoir.facture_id)
+    if facture is not None:
+        ajuster_solde_facture(facture)
+        from ..blueprints.clients.routes import _recompute_client_solde
+
+        _recompute_client_solde(facture.client_id)
+    return avoir
+
+
+def marquer_avoirs_regles_pour_bl(bl: BonLivraison, user_id: int) -> list[Avoir]:
+    """Si ce BL régularise des avoirs et qu’il est livré, clôture ces avoirs."""
+    if bl is None or bl.statut != "livre":
+        return []
+    avoirs = Avoir.query.filter_by(bl_reglement_id=bl.id).all()
+    closed = []
+    for avoir in avoirs:
+        if avoir.est_regle:
+            continue
+        regler_avoir(avoir, user_id)
+        closed.append(avoir)
+    return closed
