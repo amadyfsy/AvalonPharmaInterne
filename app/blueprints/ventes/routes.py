@@ -1945,7 +1945,10 @@ def facture_detail(id):
         .all()
     )
     avoirs = (
-        Avoir.query.options(joinedload(Avoir.lignes), joinedload(Avoir.bl_reglement))
+        Avoir.query.options(
+            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+            joinedload(Avoir.bl_reglement),
+        )
         .filter_by(facture_id=facture.id)
         .order_by(Avoir.id.desc())
         .all()

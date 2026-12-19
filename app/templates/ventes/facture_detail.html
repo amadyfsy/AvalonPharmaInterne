@@ -54,6 +54,11 @@
         {% else %}
           <span class="badge bg-warning-subtle text-warning">Pas de BL</span>
         {% endif %}
+        {% for a in avoirs %}
+          <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="badge bg-warning-subtle text-warning-emphasis text-decoration-none">
+            <i class="bi bi-file-earmark-minus me-1"></i>Avoir {{ a.numero }}
+          </a>
+        {% endfor %}
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -79,6 +84,11 @@
       {% if facture.statut not in ['brouillon', 'annulee'] %}
         <a href="{{ url_for('ventes.facture_nouvel_avoir', id=facture.id) }}" class="btn btn-outline-warning">
           <i class="bi bi-receipt-cutoff me-1"></i> Avoir
+        </a>
+      {% endif %}
+      {% if avoirs %}
+        <a href="{{ url_for('ventes.avoir_detail', id=avoirs[0].id) }}" class="btn btn-outline-warning">
+          <i class="bi bi-file-earmark-minus me-1"></i> Voir l’avoir{% if avoirs|length > 1 %}s{% endif %}
         </a>
       {% endif %}
       {% if bl %}
@@ -389,30 +399,72 @@
   </div>
 
   {% if avoirs %}
-    <div class="card shadow-sm mt-4">
-      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
-        <span>Avoirs liés</span>
-        <a href="{{ url_for('ventes.avoirs') }}" class="small">Tous les avoirs</a>
-      </div>
-      <ul class="list-group list-group-flush">
-        {% for a in avoirs %}
-          <li class="list-group-item d-flex justify-content-between align-items-center">
+    {% for a in avoirs %}
+      <div class="card shadow-sm mt-4">
+        <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-file-earmark-minus me-2"></i>Avoir {{ a.numero }}</span>
+          {% if a.est_regle %}
+            <span class="badge bg-success">Réglé</span>
+          {% elif a.bl_reglement_id %}
+            <span class="badge bg-info text-dark">En traitement</span>
+          {% else %}
+            <span class="badge bg-warning text-dark">Ouvert</span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
             <div>
-              <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="fw-medium text-decoration-none">{{ a.numero }}</a>
-              {% if a.est_regle %}
-                <span class="badge bg-success ms-1">Réglé</span>
-              {% elif a.bl_reglement_id %}
-                <span class="badge bg-info text-dark ms-1">En traitement</span>
-              {% else %}
-                <span class="badge bg-warning text-dark ms-1">Ouvert</span>
-              {% endif %}
-              <div class="small text-muted">{{ a.date_emission.strftime('%d/%m/%Y') if a.date_emission else '' }}{% if a.motif %} — {{ a.motif }}{% endif %}</div>
+              <div class="mb-1">
+                Document d’avoir
+                <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="fw-semibold text-decoration-none">{{ a.numero }}</a>
+              </div>
+              <div class="small text-muted">
+                Émis le {{ a.date_emission.strftime('%d/%m/%Y') if a.date_emission else '—' }}
+                · {{ a.lignes|selectattr('quantite')|list|length }} ligne(s)
+                {% if a.motif %} · {{ a.motif }}{% endif %}
+              </div>
+              <div class="small mt-1">Quantités facturées non livrées. La facture n’est pas modifiée.</div>
             </div>
-            <span class="fw-semibold {% if a.est_regle %}text-muted{% endif %}">{{ format_fcfa(a.total_ttc) }} FCFA</span>
-          </li>
-        {% endfor %}
-      </ul>
-    </div>
+            <div class="d-flex flex-wrap gap-2">
+              <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="btn btn-sm btn-outline-warning">Ouvrir</a>
+              <a href="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
+                 class="btn btn-sm btn-outline-secondary js-facture-download"
+                 data-pdf-url="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
+                 data-doc-type="avoir"
+                 data-has-cachet="{{ '1' if has_cachet else '0' }}">PDF</a>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Produit</th>
+                  <th class="text-end">Quantité</th>
+                  <th class="text-end">Montant HT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for l in a.lignes if l.quantite %}
+                  <tr>
+                    <td>{{ l.produit.designation if l.produit else l.produit_id }}</td>
+                    <td class="text-end">{{ l.quantite }}</td>
+                    <td class="text-end">{{ format_fcfa(l.montant_ht) }} FCFA</td>
+                  </tr>
+                {% else %}
+                  <tr>
+                    <td colspan="3" class="text-muted">Aucune ligne sur cet avoir.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-footer d-flex justify-content-between">
+          <a href="{{ url_for('ventes.avoirs') }}" class="small">Tous les avoirs</a>
+          <strong>Total {{ format_fcfa(a.total_ttc) }} FCFA</strong>
+        </div>
+      </div>
+    {% endfor %}
   {% endif %}
 
   <div class="card shadow-sm mt-4 {% if not bl %}border-warning{% endif %}">

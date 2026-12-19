@@ -58,12 +58,12 @@
           : 'Choisissez les options du document à imprimer.';
       } else if (pendingHasAvoir && pendingHasBl) {
         descEl.textContent = isDl
-          ? 'Formule proposée par défaut : facture, bon de livraison et avoir.'
-          : 'Formule proposée par défaut : facture, bon de livraison et avoir.';
+          ? 'L’avoir est un document joint, comme le bon de livraison.'
+          : 'L’avoir est un document joint, comme le bon de livraison.';
       } else if (pendingHasAvoir) {
         descEl.textContent = isDl
-          ? 'Cette facture a un avoir : vous pouvez joindre la page avoir.'
-          : 'Cette facture a un avoir : vous pouvez joindre la page avoir.';
+          ? 'Cette facture a un avoir : la page avoir sera jointe comme un document.'
+          : 'Cette facture a un avoir : la page avoir sera jointe comme un document.';
       } else {
         descEl.textContent = isDl
           ? 'Choisissez le contenu du PDF à télécharger.'
@@ -129,10 +129,15 @@
     var combo = hasBl && hasAvoir;
     showChoice(btnBlAvoir, combo);
     showChoice(btnAvecAvoir, hasAvoir);
-    showChoice(btnAvecBl, hasBl);
+    showChoice(btnAvecBl, hasBl && !hasAvoir);
     showChoice(btnSeul, true);
+    if (btnAvecBl) btnAvecBl.setAttribute('data-avec-avoir', hasAvoir ? '1' : '0');
     if (blNumEl) blNumEl.textContent = blNum ? 'BL ' + blNum : '';
-    if (blAvoirNumEl) blAvoirNumEl.textContent = blNum ? 'BL ' + blNum : '';
+    if (blAvoirNumEl) {
+      blAvoirNumEl.textContent = blNum
+        ? 'BL ' + blNum + ' · page avoir jointe'
+        : 'Page avoir jointe';
+    }
 
     setPrimary(btnBlAvoir, combo);
     setPrimary(btnAvecAvoir, hasAvoir && !hasBl);
@@ -219,11 +224,13 @@
       return;
     }
     var choiceBtn = e.target.closest('.js-facture-print-choice');
-    if (choiceBtn) {
-      openUrl(
-        choiceBtn.getAttribute('data-avec-bl') === '1',
-        choiceBtn.getAttribute('data-avec-avoir') === '1'
-      );
+    if (choiceBtn && !choiceBtn.classList.contains('d-none')) {
+      var avecBl = choiceBtn.getAttribute('data-avec-bl') === '1';
+      var avecAvoir = choiceBtn.getAttribute('data-avec-avoir') === '1';
+      if (pendingDocType === 'facture' && avecBl && pendingHasAvoir) {
+        avecAvoir = true;
+      }
+      openUrl(avecBl, avecAvoir);
     }
   });
 })();
