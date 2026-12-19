@@ -584,7 +584,7 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
     window.STATISTIQUES_DATA = {{ chart_data | tojson }};

@@ -110,6 +110,8 @@
 {% endblock %}
 
 {% block scripts %}
+  {% include 'ventes/_modal_imprimer_facture.html' %}
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
 <script>
   (function () {
     var form = document.getElementById('avoirsFiltersForm');

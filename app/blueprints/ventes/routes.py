@@ -289,6 +289,10 @@ def index():
     derniere_facture = Facture.query.get(facture_id) if facture_id else None
     dernier_bl = BonLivraison.query.get(bl_id) if bl_id else None
     dernier_proforma = Proforma.query.get(proforma_id) if proforma_id else None
+    derniere_facture_a_avoir = bool(
+        derniere_facture
+        and Avoir.query.filter_by(facture_id=derniere_facture.id).first()
+    )
 
     # Factures impayées (reste > 0, statuts ouverts)
     fq_imp = Facture.query.filter(
@@ -380,6 +384,7 @@ def index():
         derniere_facture=derniere_facture,
         dernier_bl=dernier_bl,
         dernier_proforma=dernier_proforma,
+        derniere_facture_a_avoir=derniere_facture_a_avoir,
         hub_stats=hub_stats,
         has_cachet=has_cachet(),
     )
@@ -2582,7 +2587,6 @@ def _arg_bool_default(name: str, default: bool) -> bool:
 def facture_imprimer(id):
     """Aperçu navigateur + impression (window.print), style document papier."""
     avec_bl = _arg_bool("avec_bl")
-    avec_avoir = _arg_bool_default("avec_avoir", True)
     avec_cachet = _arg_bool("avec_cachet") and has_cachet()
     facture = (
         Facture.query.options(
@@ -2610,7 +2614,8 @@ def facture_imprimer(id):
     dp = ctx["doc_params"]
     lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
     inclure_bl = bool(avec_bl and bl)
-    avoirs = _avoirs_pour_facture(id) if avec_avoir else []
+    # L’avoir est un document joint dès qu’il existe, comme le BL.
+    avoirs = _avoirs_pour_facture(id)
     avoirs_print = []
     for av in avoirs:
         av_ctx = _ctx_pdf_vente_ht(av)
@@ -2746,9 +2751,8 @@ def proforma_pdf(id):
 @login_required
 @permission_required("ventes", "read")
 def facture_pdf(id):
-    """Téléchargement PDF — options avec_bl=1 et avec_avoir=1 (défaut si paramètre absent)."""
+    """Téléchargement PDF — avec_bl=1 joint le BL ; les avoirs sont toujours joints s’ils existent."""
     avec_bl = _arg_bool("avec_bl")
-    avec_avoir = _arg_bool_default("avec_avoir", True)
     avec_cachet = _arg_bool("avec_cachet")
     facture = (
         Facture.query.options(
@@ -2771,7 +2775,8 @@ def facture_pdf(id):
                 .filter_by(id=principal.id)
                 .first()
             )
-    avoirs = _avoirs_pour_facture(id) if avec_avoir else []
+    # Toujours joindre les pages avoir : document autonome, comme le BL.
+    avoirs = _avoirs_pour_facture(id)
 
     ctx = _ctx_pdf_vente_ht(facture)
     dp = ctx["doc_params"]
@@ -2840,6 +2845,33 @@ def facture_pdf(id):
         ),
         as_attachment=True,
         mimetype="application/pdf",
+    )
+
+
+@ventes_bp.route("/avoirs/<int:id>/imprimer")
+@login_required
+@permission_required("ventes", "read")
+def avoir_imprimer(id):
+    """Aperçu navigateur + impression d’un avoir, même modèle que le BL."""
+    avec_cachet = _arg_bool("avec_cachet") and has_cachet()
+    avoir = _avoir_charge(id)
+    ctx = merge_browser_print_logo(_ctx_pdf_vente_ht(avoir))
+    dp = ctx["doc_params"]
+    lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
+    avoirs_print = [
+        {
+            "avoir": avoir,
+            "montant_lettres": ctx["montant_lettres"],
+            "affiche_tva": ctx["affiche_tva"],
+            "date_signature_fr": _date_lieu_fr(avoir.date_emission, lieu),
+        }
+    ]
+    return render_template(
+        "ventes/avoir_impression.html",
+        **ctx,
+        avoir=avoir,
+        avoirs_print=avoirs_print,
+        avec_cachet=avec_cachet,
     )
 
 

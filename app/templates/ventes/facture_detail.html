@@ -90,6 +90,13 @@
         <a href="{{ url_for('ventes.avoir_detail', id=avoirs[0].id) }}" class="btn btn-outline-warning">
           <i class="bi bi-file-earmark-minus me-1"></i> Voir l’avoir{% if avoirs|length > 1 %}s{% endif %}
         </a>
+        <a href="{{ url_for('ventes.avoir_pdf', id=avoirs[0].id) }}"
+           class="btn btn-outline-warning js-facture-download"
+           data-pdf-url="{{ url_for('ventes.avoir_pdf', id=avoirs[0].id) }}"
+           data-doc-type="avoir"
+           data-has-cachet="{{ '1' if has_cachet else '0' }}">
+          <i class="bi bi-download me-1"></i> Télécharger l’avoir
+        </a>
       {% endif %}
       {% if bl %}
         <a href="{{ url_for('ventes.bl_detail', id=bl.id) }}" class="btn btn-outline-success">
@@ -427,11 +434,18 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
               <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="btn btn-sm btn-outline-warning">Ouvrir</a>
+              <a href="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
+                 class="btn btn-sm btn-outline-secondary js-facture-print"
+                 data-print-url="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
+                 data-doc-type="avoir"
+                 data-has-cachet="{{ '1' if has_cachet else '0' }}">Aperçu</a>
               <a href="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
                  class="btn btn-sm btn-outline-secondary js-facture-download"
                  data-pdf-url="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
                  data-doc-type="avoir"
-                 data-has-cachet="{{ '1' if has_cachet else '0' }}">PDF</a>
+                 data-has-cachet="{{ '1' if has_cachet else '0' }}">
+                <i class="bi bi-download me-1"></i> Télécharger
+              </a>
             </div>
           </div>
           <div class="table-responsive">
@@ -866,7 +880,7 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
   {% if peut_ajouter_depense %}
   <script>
     (function () {

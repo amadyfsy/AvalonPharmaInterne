@@ -56,14 +56,10 @@
         descEl.textContent = isDl
           ? 'Choisissez les options du PDF à télécharger.'
           : 'Choisissez les options du document à imprimer.';
-      } else if (pendingHasAvoir && pendingHasBl) {
-        descEl.textContent = isDl
-          ? 'L’avoir est un document joint, comme le bon de livraison.'
-          : 'L’avoir est un document joint, comme le bon de livraison.';
       } else if (pendingHasAvoir) {
         descEl.textContent = isDl
-          ? 'Cette facture a un avoir : la page avoir sera jointe comme un document.'
-          : 'Cette facture a un avoir : la page avoir sera jointe comme un document.';
+          ? 'L’avoir est téléchargeable seul, et il est toujours joint au PDF de la facture.'
+          : 'L’avoir est un document joint au PDF de la facture, comme le bon de livraison.';
       } else {
         descEl.textContent = isDl
           ? 'Choisissez le contenu du PDF à télécharger.'
@@ -74,8 +70,12 @@
       if (isBl || isProforma || isAvoir) {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>'
           + (isDl ? 'Télécharger' : 'Continuer');
+      } else if (pendingHasAvoir) {
+        btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture + avoir';
+        btnSeul.setAttribute('data-avec-avoir', '1');
       } else {
         btnSeul.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Facture seule';
+        btnSeul.setAttribute('data-avec-avoir', '0');
       }
     }
   }
@@ -227,7 +227,7 @@
     if (choiceBtn && !choiceBtn.classList.contains('d-none')) {
       var avecBl = choiceBtn.getAttribute('data-avec-bl') === '1';
       var avecAvoir = choiceBtn.getAttribute('data-avec-avoir') === '1';
-      if (pendingDocType === 'facture' && avecBl && pendingHasAvoir) {
+      if (pendingDocType === 'facture' && pendingHasAvoir) {
         avecAvoir = true;
       }
       openUrl(avecBl, avecAvoir);
