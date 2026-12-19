@@ -429,6 +429,16 @@ def app(config_name='default'):
             app.logger.warning('Colonnes statut/règlement non initialisées sur avoirs: %s', exc)
 
         try:
+            from .utils.avoir_service import recalculer_factures_apres_avoirs
+
+            n = recalculer_factures_apres_avoirs()
+            if n:
+                db.session.commit()
+        except Exception as exc:
+            db.session.rollback()
+            app.logger.warning('Recalcul des factures liées aux avoirs: %s', exc)
+
+        try:
             from sqlalchemy import inspect, text
 
             inspector = inspect(db.engine)

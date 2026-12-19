@@ -1318,7 +1318,7 @@ def avoir_regler(id):
             return redirect(url_for("ventes.bl_detail", id=avoir.bl_reglement_id))
         return redirect(url_for("ventes.avoir_detail", id=id))
     flash(
-        f"Avoir {avoir.numero} marqué comme réglé. Le crédit a été levé sur la facture.",
+        f"Avoir {avoir.numero} marqué comme réglé. La facture n’est pas modifiée.",
         "success",
     )
     return redirect(url_for("ventes.avoir_detail", id=id))
@@ -1950,19 +1950,11 @@ def facture_detail(id):
         .order_by(Avoir.id.desc())
         .all()
     )
-    total_avoirs = float(
-        sum(float(a.total_ttc or 0) for a in avoirs if not a.est_regle)
-    )
-    total_avoirs_regles = float(
-        sum(float(a.total_ttc or 0) for a in avoirs if a.est_regle)
-    )
     return render_template(
         "ventes/facture_detail.html",
         facture=facture,
         bl=bl,
         avoirs=avoirs,
-        total_avoirs=total_avoirs,
-        total_avoirs_regles=total_avoirs_regles,
         proforma_src=proforma,
         depenses_liees=depenses_liees,
         depenses_liees_total=depenses_liees_total,

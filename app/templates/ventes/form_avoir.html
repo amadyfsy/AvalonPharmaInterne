@@ -14,8 +14,8 @@
       </nav>
       <h1 class="page-title mb-1">Avoir sur la facture {{ facture.numero }}</h1>
       <p class="page-subtitle mb-0">
-        Choisissez les quantités à créditer. Le bon de livraison n'est pas créé ici :
-        s'il existe déjà, ces quantités y sont reportées. Une quantité à 0 n'est pas enregistrée.
+        Choisissez les quantités non livrées. La facture n’est pas modifiée.
+        S’il existe déjà un bon de livraison, ces quantités y sont reportées. Une quantité à 0 n’est pas enregistrée.
       </p>
     </div>
     <a href="{{ url_for('ventes.facture_detail', id=facture.id) }}" class="btn btn-outline-secondary">Retour</a>

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy import func, or_
+from sqlalchemy import func
 
 from ..extensions import db
 from ..models.avoir import Avoir, LigneAvoir
@@ -21,22 +21,18 @@ def _q2(value) -> Decimal:
     return Decimal(value or 0).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _filtre_avoir_ouvert():
-    return or_(Avoir.statut.is_(None), Avoir.statut != "regle")
-
-
 def total_avoirs_ttc(facture_id: int) -> Decimal:
-    """Crédit encore ouvert : les avoirs réglés ne diminuent plus le reste à payer."""
+    """Montant documentaire des avoirs liés à une facture (sans effet sur le solde)."""
     total = (
         db.session.query(func.coalesce(func.sum(Avoir.total_ttc), 0))
-        .filter(Avoir.facture_id == facture_id, _filtre_avoir_ouvert())
+        .filter(Avoir.facture_id == facture_id)
         .scalar()
     )
     return _q2(total)
 
 
 def ajuster_solde_facture(facture: Facture) -> None:
-    """Reste à payer = total TTC − avoirs ouverts − paiements."""
+    """Reste à payer = total TTC − paiements. L’avoir ne modifie pas la facture."""
     if not facture or facture.statut in ("brouillon", "annulee"):
         return
     total_paye = (
@@ -45,12 +41,8 @@ def ajuster_solde_facture(facture: Facture) -> None:
         .scalar()
     )
     total_paye = _q2(total_paye)
-    avoirs = total_avoirs_ttc(facture.id)
-    net = _q2(Decimal(facture.total_ttc or 0) - avoirs)
-    if net < 0:
-        net = Decimal("0.00")
     facture.montant_paye = total_paye
-    reste = max(Decimal("0.00"), _q2(net - total_paye))
+    reste = max(Decimal("0.00"), _q2(Decimal(facture.total_ttc or 0) - total_paye))
     facture.reste_a_payer = reste
     if reste <= Decimal("0.00"):
         facture.statut = "payee"
@@ -498,7 +490,7 @@ def regler_avoir(avoir: Avoir, user_id: int) -> Avoir:
     """
     Marque l’avoir comme réglé.
     Exige un BL de régularisation déjà livré : les marchandises ont alors été remises.
-    Le crédit d’avoir est levé et le reste à payer de la facture est recalculé.
+    La facture n’est pas modifiée.
     """
     if avoir.est_regle:
         return avoir
@@ -516,12 +508,6 @@ def regler_avoir(avoir: Avoir, user_id: int) -> Avoir:
     avoir.statut = "regle"
     avoir.date_reglement = date.today()
     avoir.regle_par = user_id
-    facture = avoir.facture or Facture.query.get(avoir.facture_id)
-    if facture is not None:
-        ajuster_solde_facture(facture)
-        from ..blueprints.clients.routes import _recompute_client_solde
-
-        _recompute_client_solde(facture.client_id)
     return avoir
 
 
@@ -537,3 +523,27 @@ def marquer_avoirs_regles_pour_bl(bl: BonLivraison, user_id: int) -> list[Avoir]
         regler_avoir(avoir, user_id)
         closed.append(avoir)
     return closed
+
+
+def recalculer_factures_apres_avoirs() -> int:
+    """Recalcule les soldes : l’avoir ne doit plus réduire le reste à payer."""
+    from ..blueprints.clients.routes import _recompute_client_solde
+
+    facture_ids = [
+        fid
+        for (fid,) in db.session.query(Avoir.facture_id).distinct().all()
+        if fid
+    ]
+    client_ids: set[int] = set()
+    n = 0
+    for fid in facture_ids:
+        facture = db.session.get(Facture, fid)
+        if not facture:
+            continue
+        ajuster_solde_facture(facture)
+        if facture.client_id:
+            client_ids.add(int(facture.client_id))
+        n += 1
+    for cid in client_ids:
+        _recompute_client_solde(cid)
+    return n

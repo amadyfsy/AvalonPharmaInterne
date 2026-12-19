@@ -180,14 +180,6 @@
                 —
               {% endif %}
             </dd>
-            {% if total_avoirs %}
-              <dt class="col-5">Avoirs ouverts</dt>
-              <dd class="col-7 text-success">− {{ format_fcfa(total_avoirs) }} FCFA</dd>
-            {% endif %}
-            {% if total_avoirs_regles %}
-              <dt class="col-5">Avoirs réglés</dt>
-              <dd class="col-7 text-muted">{{ format_fcfa(total_avoirs_regles) }} FCFA</dd>
-            {% endif %}
             <dt class="col-5">Reste à payer</dt>
             <dd class="col-7 fw-semibold {% if facture.reste_a_payer and facture.reste_a_payer|float > 0 %}text-danger{% else %}text-success{% endif %}">
               {{ format_fcfa(facture.reste_a_payer) }} FCFA
@@ -385,9 +377,6 @@
     <div class="card-footer bg-body-tertiary d-flex flex-wrap justify-content-between align-items-center gap-2 small">
       <div>
         <span class="text-muted">Total facturé :</span> <strong>{{ format_fcfa(facture.total_ttc) }} FCFA</strong>
-        {% if total_avoirs %}
-          · <span class="text-muted">Avoirs ouverts :</span> <strong class="text-success">− {{ format_fcfa(total_avoirs) }} FCFA</strong>
-        {% endif %}
         · <span class="text-muted">Total payé :</span> <strong class="text-success">{{ format_fcfa(facture.montant_paye) }} FCFA</strong>
       </div>
       <div>
@@ -401,7 +390,10 @@
 
   {% if avoirs %}
     <div class="card shadow-sm mt-4">
-      <div class="card-header fw-semibold">Avoirs</div>
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span>Avoirs liés</span>
+        <a href="{{ url_for('ventes.avoirs') }}" class="small">Tous les avoirs</a>
+      </div>
       <ul class="list-group list-group-flush">
         {% for a in avoirs %}
           <li class="list-group-item d-flex justify-content-between align-items-center">
