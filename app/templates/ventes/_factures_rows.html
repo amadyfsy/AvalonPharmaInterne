@@ -51,8 +51,8 @@
           </form>
         {% endif %}
         <a class="btn btn-primary js-facture-download"
-           href="{{ url_for('ventes.facture_pdf', id=f.id) }}"
-           data-pdf-url="{{ url_for('ventes.facture_pdf', id=f.id) }}"
+           href="{{ url_for('ventes.facture_pdf', id=f.id, avec_bl=1 if bl_par_facture.get(f.id) else 0) }}"
+           data-pdf-url="{{ url_for('ventes.facture_pdf', id=f.id, avec_bl=1 if bl_par_facture.get(f.id) else 0) }}"
            data-has-bl="{{ '1' if bl_par_facture.get(f.id) else '0' }}"
            data-has-avoir="{{ '1' if avoir_par_facture.get(f.id) else '0' }}"
            data-has-cachet="{{ '1' if has_cachet else '0' }}"

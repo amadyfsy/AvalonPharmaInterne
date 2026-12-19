@@ -37,19 +37,17 @@
         <a class="btn btn-outline-secondary" href="{{ url_for('ventes.avoir_detail', id=a.id) }}" title="Voir">
           <i class="bi bi-eye"></i>
         </a>
-        <a class="btn btn-outline-secondary js-facture-print"
-           href="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
-           data-print-url="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
-           data-doc-type="avoir"
-           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+        {% set avoir_print_url = safe_url_for('ventes.avoir_imprimer', id=a.id) %}
+        {% if avoir_print_url != '#' %}
+        <a class="btn btn-outline-secondary"
+           href="{{ avoir_print_url }}"
+           target="_blank" rel="noopener"
            title="Aperçu / Imprimer l’avoir">
           <i class="bi bi-printer"></i>
         </a>
-        <a class="btn btn-outline-secondary js-facture-download"
-           href="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
-           data-pdf-url="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
-           data-doc-type="avoir"
-           data-has-cachet="{{ '1' if has_cachet else '0' }}"
+        {% endif %}
+        <a class="btn btn-outline-secondary"
+           href="{{ url_for('ventes.avoir_pdf', id=a.id, avec_cachet=1 if has_cachet else 0) }}"
            title="Télécharger l’avoir PDF">
           <i class="bi bi-file-earmark-pdf"></i>
         </a>

@@ -26,21 +26,26 @@
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{{ url_for('ventes.avoir_pdf', id=avoir.id) }}"
-         class="btn btn-primary js-facture-download"
-         data-pdf-url="{{ url_for('ventes.avoir_pdf', id=avoir.id) }}"
-         data-doc-type="avoir"
-         data-has-cachet="{{ '1' if has_cachet else '0' }}"
+      <a href="{{ url_for('ventes.avoir_pdf', id=avoir.id, avec_cachet=1 if has_cachet else 0) }}"
+         class="btn btn-primary"
          title="Télécharger l’avoir PDF">
-        <i class="bi bi-download me-1"></i> Télécharger
+        <i class="bi bi-download me-1"></i> Télécharger l’avoir
       </a>
-      <a href="{{ url_for('ventes.avoir_imprimer', id=avoir.id) }}"
-         class="btn btn-outline-secondary js-facture-print"
-         data-print-url="{{ url_for('ventes.avoir_imprimer', id=avoir.id) }}"
-         data-doc-type="avoir"
-         data-has-cachet="{{ '1' if has_cachet else '0' }}">
+      {% set avoir_print_url = safe_url_for('ventes.avoir_imprimer', id=avoir.id) %}
+      {% if avoir_print_url != '#' %}
+      <a href="{{ avoir_print_url }}"
+         class="btn btn-outline-secondary"
+         target="_blank" rel="noopener">
         <i class="bi bi-printer me-1"></i> Aperçu
       </a>
+      {% endif %}
+      {% if avoir.facture %}
+        <a href="{{ url_for('ventes.facture_pdf', id=avoir.facture.id, avec_bl=1) }}"
+           class="btn btn-outline-primary"
+           title="Télécharger la facture, le BL et l’avoir">
+          <i class="bi bi-files me-1"></i> Facture + BL + avoir
+        </a>
+      {% endif %}
       {% if avoir.bon_livraison %}
         <a href="{{ url_for('ventes.bl_detail', id=avoir.bon_livraison.id) }}" class="btn btn-outline-success">BL d’origine</a>
       {% endif %}
@@ -152,5 +157,5 @@
 
 {% block scripts %}
   {% include 'ventes/_modal_imprimer_facture.html' %}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf2"></script>
 {% endblock %}

@@ -62,9 +62,9 @@
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <a href="{{ url_for('ventes.facture_pdf', id=facture.id) }}"
+      <a href="{{ url_for('ventes.facture_pdf', id=facture.id, avec_bl=1 if bl else 0) }}"
          class="btn btn-primary js-facture-download"
-         data-pdf-url="{{ url_for('ventes.facture_pdf', id=facture.id) }}"
+         data-pdf-url="{{ url_for('ventes.facture_pdf', id=facture.id, avec_bl=1 if bl else 0) }}"
          data-has-bl="{{ '1' if bl else '0' }}"
          data-has-avoir="{{ '1' if avoirs else '0' }}"
          data-has-cachet="{{ '1' if has_cachet else '0' }}"
@@ -90,11 +90,9 @@
         <a href="{{ url_for('ventes.avoir_detail', id=avoirs[0].id) }}" class="btn btn-outline-warning">
           <i class="bi bi-file-earmark-minus me-1"></i> Voir l’avoir{% if avoirs|length > 1 %}s{% endif %}
         </a>
-        <a href="{{ url_for('ventes.avoir_pdf', id=avoirs[0].id) }}"
-           class="btn btn-outline-warning js-facture-download"
-           data-pdf-url="{{ url_for('ventes.avoir_pdf', id=avoirs[0].id) }}"
-           data-doc-type="avoir"
-           data-has-cachet="{{ '1' if has_cachet else '0' }}">
+        <a href="{{ url_for('ventes.avoir_pdf', id=avoirs[0].id, avec_cachet=1 if has_cachet else 0) }}"
+           class="btn btn-outline-warning"
+           title="Télécharger l’avoir PDF">
           <i class="bi bi-download me-1"></i> Télécharger l’avoir
         </a>
       {% endif %}
@@ -434,16 +432,14 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
               <a href="{{ url_for('ventes.avoir_detail', id=a.id) }}" class="btn btn-sm btn-outline-warning">Ouvrir</a>
-              <a href="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
-                 class="btn btn-sm btn-outline-secondary js-facture-print"
-                 data-print-url="{{ url_for('ventes.avoir_imprimer', id=a.id) }}"
-                 data-doc-type="avoir"
-                 data-has-cachet="{{ '1' if has_cachet else '0' }}">Aperçu</a>
-              <a href="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
-                 class="btn btn-sm btn-outline-secondary js-facture-download"
-                 data-pdf-url="{{ url_for('ventes.avoir_pdf', id=a.id) }}"
-                 data-doc-type="avoir"
-                 data-has-cachet="{{ '1' if has_cachet else '0' }}">
+              {% set avoir_print_url = safe_url_for('ventes.avoir_imprimer', id=a.id) %}
+              {% if avoir_print_url != '#' %}
+              <a href="{{ avoir_print_url }}"
+                 class="btn btn-sm btn-outline-secondary"
+                 target="_blank" rel="noopener">Aperçu</a>
+              {% endif %}
+              <a href="{{ url_for('ventes.avoir_pdf', id=a.id, avec_cachet=1 if has_cachet else 0) }}"
+                 class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-download me-1"></i> Télécharger
               </a>
             </div>
@@ -880,7 +876,7 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf2"></script>
   {% if peut_ajouter_depense %}
   <script>
     (function () {

@@ -137,8 +137,8 @@
       </div>
       <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-sm btn-primary js-facture-download"
-           href="{{ url_for('ventes.facture_pdf', id=derniere_facture.id) }}"
-           data-pdf-url="{{ url_for('ventes.facture_pdf', id=derniere_facture.id) }}"
+           href="{{ url_for('ventes.facture_pdf', id=derniere_facture.id, avec_bl=1) }}"
+           data-pdf-url="{{ url_for('ventes.facture_pdf', id=derniere_facture.id, avec_bl=1) }}"
            data-has-bl="1"
            data-has-avoir="{{ '1' if derniere_facture_a_avoir else '0' }}"
            data-has-cachet="{{ '1' if has_cachet else '0' }}"
@@ -327,7 +327,7 @@
 
 {% block scripts %}
   {{ super() }}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf2"></script>
   <script>
     (function () {
       var STEP_MS = 3000;

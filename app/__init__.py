@@ -155,6 +155,14 @@ def app(config_name='default'):
         except Exception as e:
             app.logger.debug(f"Could not build header notifications/messages: {e}")
             
+        def safe_url_for(endpoint, **values):
+            fallback = values.pop("fallback", None)
+            try:
+                return url_for(endpoint, **values)
+            except Exception:
+                return fallback or "#"
+
+        info["safe_url_for"] = safe_url_for
         return info
 
     # Avoid blueprint import errors (will add blueprints later)

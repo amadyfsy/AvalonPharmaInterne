@@ -1186,25 +1186,34 @@ def facture_nouvel_avoir(id):
 @login_required
 @permission_required("ventes", "read")
 def avoir_detail(id):
-    avoir = (
-        Avoir.query.options(
-            joinedload(Avoir.client),
-            joinedload(Avoir.facture),
-            joinedload(Avoir.bon_livraison),
-            joinedload(Avoir.bl_reglement),
-            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+    from werkzeug.exceptions import HTTPException
+
+    try:
+        avoir = (
+            Avoir.query.options(
+                joinedload(Avoir.client),
+                joinedload(Avoir.facture),
+                joinedload(Avoir.bon_livraison),
+                joinedload(Avoir.bl_reglement),
+                joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+            )
+            .filter_by(id=id)
+            .first_or_404()
         )
-        .filter_by(id=id)
-        .first_or_404()
-    )
-    peut_traiter = user_has_permission(current_user, "ventes", "update")
-    return render_template(
-        "ventes/avoir_detail.html",
-        avoir=avoir,
-        format_fcfa=format_montant_espace,
-        has_cachet=has_cachet(),
-        peut_traiter=peut_traiter,
-    )
+        peut_traiter = user_has_permission(current_user, "ventes", "update")
+        return render_template(
+            "ventes/avoir_detail.html",
+            avoir=avoir,
+            format_fcfa=format_montant_espace,
+            has_cachet=has_cachet(),
+            peut_traiter=peut_traiter,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        current_app.logger.exception("Affichage avoir %s impossible", id)
+        flash("Impossible d’afficher cet avoir. Réessayez ou contactez l’administrateur.", "danger")
+        return redirect(url_for("ventes.avoirs"))
 
 
 AVOIRS_PAR_PAGE = 20
@@ -2572,7 +2581,9 @@ def _date_lieu_fr(d, lieu: str) -> str:
 
 
 def _arg_bool(name: str) -> bool:
-    return request.args.get(name, "0").lower() in ("1", "true", "oui", "yes")
+    vals = request.args.getlist(name)
+    raw = (vals[-1] if vals else "0") or "0"
+    return raw.lower() in ("1", "true", "oui", "yes")
 
 
 def _arg_bool_default(name: str, default: bool) -> bool:
@@ -2776,14 +2787,14 @@ def facture_pdf(id):
                 .first()
             )
     # Toujours joindre les pages avoir : document autonome, comme le BL.
-    avoirs = _avoirs_pour_facture(id)
-
-    ctx = _ctx_pdf_vente_ht(facture)
-    dp = ctx["doc_params"]
-    lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
-    logo_path = get_logo_filepath()
-    cachet_path = get_cachet_filepath() if avec_cachet else None
     try:
+        avoirs = _avoirs_pour_facture(id)
+
+        ctx = _ctx_pdf_vente_ht(facture)
+        dp = ctx["doc_params"]
+        lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
+        logo_path = get_logo_filepath()
+        cachet_path = get_cachet_filepath() if avec_cachet else None
         pdf_io = build_facture_pdf_bytesio(
             facture,
             dp,
@@ -2822,7 +2833,28 @@ def facture_pdf(id):
             )
         if len(parts) > 1:
             pdf_io = merge_pdf_bytes(*parts)
+
+        prefix_parts = ["Facture"]
+        if bl:
+            prefix_parts.append("BL")
+        if avoirs:
+            prefix_parts.append("Avoir" if len(avoirs) == 1 else "Avoirs")
+        prefix = "+".join(prefix_parts)
+        return send_file(
+            pdf_io,
+            download_name=download_name_document(
+                prefix,
+                facture.numero,
+                facture.client.raison_sociale if facture.client else None,
+            ),
+            as_attachment=True,
+            mimetype="application/pdf",
+        )
     except Exception as e:
+        from werkzeug.exceptions import HTTPException
+
+        if isinstance(e, HTTPException):
+            raise
         current_app.logger.exception("PDF facture ReportLab échoué : %s", e)
         flash(
             "Impossible de générer le PDF de la facture. Réessayez ou contactez l’administrateur.",
@@ -2830,49 +2862,41 @@ def facture_pdf(id):
         )
         return redirect(url_for("ventes.facture_detail", id=id))
 
-    prefix_parts = ["Facture"]
-    if bl:
-        prefix_parts.append("BL")
-    if avoirs:
-        prefix_parts.append("Avoir" if len(avoirs) == 1 else "Avoirs")
-    prefix = "+".join(prefix_parts)
-    return send_file(
-        pdf_io,
-        download_name=download_name_document(
-            prefix,
-            facture.numero,
-            facture.client.raison_sociale if facture.client else None,
-        ),
-        as_attachment=True,
-        mimetype="application/pdf",
-    )
-
 
 @ventes_bp.route("/avoirs/<int:id>/imprimer")
 @login_required
 @permission_required("ventes", "read")
 def avoir_imprimer(id):
     """Aperçu navigateur + impression d’un avoir, même modèle que le BL."""
-    avec_cachet = _arg_bool("avec_cachet") and has_cachet()
-    avoir = _avoir_charge(id)
-    ctx = merge_browser_print_logo(_ctx_pdf_vente_ht(avoir))
-    dp = ctx["doc_params"]
-    lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
-    avoirs_print = [
-        {
-            "avoir": avoir,
-            "montant_lettres": ctx["montant_lettres"],
-            "affiche_tva": ctx["affiche_tva"],
-            "date_signature_fr": _date_lieu_fr(avoir.date_emission, lieu),
-        }
-    ]
-    return render_template(
-        "ventes/avoir_impression.html",
-        **ctx,
-        avoir=avoir,
-        avoirs_print=avoirs_print,
-        avec_cachet=avec_cachet,
-    )
+    from werkzeug.exceptions import HTTPException
+
+    try:
+        avec_cachet = _arg_bool("avec_cachet") and has_cachet()
+        avoir = _avoir_charge(id)
+        ctx = merge_browser_print_logo(_ctx_pdf_vente_ht(avoir))
+        dp = ctx["doc_params"]
+        lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
+        avoirs_print = [
+            {
+                "avoir": avoir,
+                "montant_lettres": ctx["montant_lettres"],
+                "affiche_tva": ctx["affiche_tva"],
+                "date_signature_fr": _date_lieu_fr(avoir.date_emission, lieu),
+            }
+        ]
+        return render_template(
+            "ventes/avoir_impression.html",
+            **ctx,
+            avoir=avoir,
+            avoirs_print=avoirs_print,
+            avec_cachet=avec_cachet,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        current_app.logger.exception("Aperçu avoir %s impossible", id)
+        flash("Impossible d’afficher l’avoir. Réessayez ou contactez l’administrateur.", "danger")
+        return redirect(url_for("ventes.avoir_detail", id=id))
 
 
 @ventes_bp.route("/avoirs/<int:id>/pdf")
@@ -2880,22 +2904,24 @@ def avoir_imprimer(id):
 @permission_required("ventes", "read")
 def avoir_pdf(id):
     """Téléchargement PDF d’un avoir."""
-    avec_cachet = _arg_bool("avec_cachet")
-    avoir = (
-        Avoir.query.options(
-            joinedload(Avoir.client),
-            joinedload(Avoir.facture),
-            joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
-        )
-        .filter_by(id=id)
-        .first_or_404()
-    )
-    ctx = _ctx_pdf_vente_ht(avoir)
-    dp = ctx["doc_params"]
-    lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
-    logo_path = get_logo_filepath()
-    cachet_path = get_cachet_filepath() if avec_cachet else None
+    from werkzeug.exceptions import HTTPException
+
     try:
+        avec_cachet = _arg_bool("avec_cachet")
+        avoir = (
+            Avoir.query.options(
+                joinedload(Avoir.client),
+                joinedload(Avoir.facture),
+                joinedload(Avoir.lignes).joinedload(LigneAvoir.produit),
+            )
+            .filter_by(id=id)
+            .first_or_404()
+        )
+        ctx = _ctx_pdf_vente_ht(avoir)
+        dp = ctx["doc_params"]
+        lieu = (getattr(dp, "lieu_signature", None) or "St Louis").strip()
+        logo_path = get_logo_filepath()
+        cachet_path = get_cachet_filepath() if avec_cachet else None
         pdf_io = build_avoir_pdf_bytesio(
             avoir,
             dp,
@@ -2906,23 +2932,25 @@ def avoir_pdf(id):
             cachet_path=cachet_path,
             avec_cachet=bool(cachet_path),
         )
+        return send_file(
+            pdf_io,
+            download_name=download_name_document(
+                "Avoir",
+                avoir.numero,
+                avoir.client.raison_sociale if avoir.client else None,
+            ),
+            as_attachment=True,
+            mimetype="application/pdf",
+        )
+    except HTTPException:
+        raise
     except Exception as e:
-        current_app.logger.exception("PDF avoir ReportLab échoué : %s", e)
+        current_app.logger.exception("PDF avoir échoué : %s", e)
         flash(
             "Impossible de générer le PDF de l’avoir. Réessayez ou contactez l’administrateur.",
             "danger",
         )
         return redirect(url_for("ventes.avoir_detail", id=id))
-    return send_file(
-        pdf_io,
-        download_name=download_name_document(
-            "Avoir",
-            avoir.numero,
-            avoir.client.raison_sociale if avoir.client else None,
-        ),
-        as_attachment=True,
-        mimetype="application/pdf",
-    )
 
 @ventes_bp.route('/bons-livraison/<int:id>/pdf')
 @login_required

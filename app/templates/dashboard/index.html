@@ -461,9 +461,9 @@
                       <td>{{ statut_facture_badge(f.statut) }}</td>
                       <td>
                         <a href="{{ url_for('ventes.facture_detail', id=f.id) }}" class="btn btn-sm btn-icon" title="Voir"><i class="bi bi-eye"></i></a>
-                        <a href="{{ url_for('ventes.facture_pdf', id=f.id) }}"
+                        <a href="{{ url_for('ventes.facture_pdf', id=f.id, avec_bl=1 if bl_par_facture.get(f.id) else 0) }}"
                            class="btn btn-sm btn-icon btn-primary js-facture-download"
-                           data-pdf-url="{{ url_for('ventes.facture_pdf', id=f.id) }}"
+                           data-pdf-url="{{ url_for('ventes.facture_pdf', id=f.id, avec_bl=1 if bl_par_facture.get(f.id) else 0) }}"
                            data-has-bl="{{ '1' if bl_par_facture.get(f.id) else '0' }}"
                            data-has-avoir="{{ '1' if avoir_par_facture.get(f.id) else '0' }}"
                            data-has-cachet="{{ '1' if has_cachet else '0' }}"
@@ -584,7 +584,7 @@
 {% endblock %}
 
 {% block scripts %}
-  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf"></script>
+  <script src="{{ url_for('static', filename='public/js/facture-print.js') }}?v=avoir-pdf2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
     window.STATISTIQUES_DATA = {{ chart_data | tojson }};

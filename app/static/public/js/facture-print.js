@@ -88,13 +88,24 @@
   }
 
   function buildUrl(base, avecBl, avecAvoir) {
-    var sep = base.indexOf('?') >= 0 ? '&' : '?';
-    var url = base + sep + 'avec_cachet=' + cachetParam();
-    if (pendingDocType === 'facture') {
-      url += '&avec_bl=' + (avecBl ? '1' : '0');
-      url += '&avec_avoir=' + (avecAvoir ? '1' : '0');
+    var url;
+    try {
+      url = new URL(base, window.location.origin);
+    } catch (err) {
+      var sep = base.indexOf('?') >= 0 ? '&' : '?';
+      var fallback = base + sep + 'avec_cachet=' + cachetParam();
+      if (pendingDocType === 'facture') {
+        fallback += '&avec_bl=' + (avecBl ? '1' : '0');
+        fallback += '&avec_avoir=' + (avecAvoir ? '1' : '0');
+      }
+      return fallback;
     }
-    return url;
+    url.searchParams.set('avec_cachet', cachetParam());
+    if (pendingDocType === 'facture') {
+      url.searchParams.set('avec_bl', avecBl ? '1' : '0');
+      url.searchParams.set('avec_avoir', (avecAvoir || pendingHasAvoir) ? '1' : '0');
+    }
+    return url.pathname + url.search;
   }
 
   function openUrl(avecBl, avecAvoir) {
